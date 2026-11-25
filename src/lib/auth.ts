@@ -1,11 +1,15 @@
 import "server-only";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { createClient } from "./supabase/server";
 import { getSupabaseEnv } from "./supabase/env";
 import type { Profile } from "./types";
 
 /** Returns the signed-in staff member (admin/editor) or redirects to login. */
 export async function requireStaff() {
+  // Always request-time: never let a redirect below be baked into a prerender
+  // (e.g. a build without Supabase env vars would otherwise fail on admin routes).
+  await connection();
   if (!getSupabaseEnv()) redirect("/admin/login");
   const supabase = await createClient();
   const {
