@@ -29,6 +29,13 @@ export async function requireStaff() {
   return { supabase, user, profile };
 }
 
+/** Editors and admins (can publish and manage site structure). */
+export async function requireEditor() {
+  const ctx = await requireStaff();
+  if (ctx.profile.role === "reporter") redirect("/admin?denied=editor");
+  return ctx;
+}
+
 export async function requireAdmin() {
   const ctx = await requireStaff();
   if (ctx.profile.role !== "admin") redirect("/admin?denied=admin");

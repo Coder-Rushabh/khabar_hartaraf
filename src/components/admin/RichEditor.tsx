@@ -3,10 +3,11 @@
 import { useEditor, EditorContent, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
+import Youtube from "@tiptap/extension-youtube";
 import { Placeholder } from "@tiptap/extensions";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { cn } from "@/lib/utils";
-import { uploadImage } from "./upload";
+import { MediaPicker } from "./MediaPicker";
 
 export function RichEditor({ name, initialHtml }: { name: string; initialHtml: string }) {
   const [html, setHtml] = useState(initialHtml);
@@ -18,7 +19,9 @@ export function RichEditor({ name, initialHtml }: { name: string; initialHtml: s
         link: { openOnClick: false, autolink: true },
       }),
       Image,
-      Placeholder.configure({ placeholder: "यहाँ खबर लिखें…" }),
+      // Click-to-play embeds (no autoplay / sound), privacy-friendly domain.
+      Youtube.configure({ nocookie: true, controls: true, autoplay: false, width: 640, height: 360 }),
+      Placeholder.configure({ placeholder: "Write the story here…" }),
     ],
     content: initialHtml,
     editorProps: {
@@ -37,8 +40,7 @@ export function RichEditor({ name, initialHtml }: { name: string; initialHtml: s
 }
 
 function Toolbar({ editor }: { editor: Editor }) {
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
+  const [picker, setPicker] = useState(false);
 
   const Btn = ({
     onClick,
@@ -68,57 +70,54 @@ function Toolbar({ editor }: { editor: Editor }) {
 
   const chain = () => editor.chain().focus();
 
-  async function onPickImage(file: File | undefined) {
-    if (!file) return;
-    setBusy(true);
-    try {
-      const src = await uploadImage(file);
-      chain().setImage({ src, alt: "" }).run();
-    } catch (e) {
-      alert((e as Error).message);
-    } finally {
-      setBusy(false);
-      if (fileRef.current) fileRef.current.value = "";
-    }
-  }
-
   function setLink() {
     const prev = editor.getAttributes("link").href as string | undefined;
-    const url = prompt("लिंक URL", prev ?? "https://");
+    const url = prompt("Link URL", prev ?? "https://");
     if (url === null) return;
     if (url === "") chain().unsetLink().run();
     else chain().extendMarkRange("link").setLink({ href: url }).run();
   }
 
   function embedYoutube() {
-    const url = prompt("YouTube वीडियो लिंक");
-    const id = url?.match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([\w-]{11})/)?.[1];
-    if (!id) return;
-    chain()
-      .insertContent(`<p><a href="https://www.youtube.com/watch?v=${id}">▶ वीडियो देखें</a></p>`)
-      .run();
+    const url = prompt("YouTube video link");
+    if (!url) return;
+    if (!chain().setYoutubeVideo({ src: url }).run()) alert("That doesn't look like a YouTube link.");
+  }
+
+  function embedTweet() {
+    const url = prompt("Tweet / X post link (https://x.com/…/status/…)");
+    if (!url) return;
+    if (!/^https:\/\/(x|twitter)\.com\/[^/]+\/status\/\d+/.test(url)) return alert("That doesn't look like a tweet link.");
+    // Stored as a plain link on its own line; the article page turns it into an embedded tweet.
+    chain().insertContent(`<p><a href="${url}">${url}</a></p>`).run();
   }
 
   return (
     <div className="sticky top-0 z-10 flex flex-wrap items-center gap-1 border-b border-line bg-page px-2 py-1.5">
-      <Btn label="बोल्ड" active={editor.isActive("bold")} onClick={() => chain().toggleBold().run()}>B</Btn>
-      <Btn label="इटैलिक" active={editor.isActive("italic")} onClick={() => chain().toggleItalic().run()}><i>I</i></Btn>
-      <Btn label="अंडरलाइन" active={editor.isActive("underline")} onClick={() => chain().toggleUnderline().run()}><u>U</u></Btn>
+      <Btn label="Bold" active={editor.isActive("bold")} onClick={() => chain().toggleBold().run()}>B</Btn>
+      <Btn label="Italic" active={editor.isActive("italic")} onClick={() => chain().toggleItalic().run()}><i>I</i></Btn>
+      <Btn label="Underline" active={editor.isActive("underline")} onClick={() => chain().toggleUnderline().run()}><u>U</u></Btn>
       <span className="mx-1 h-5 w-px bg-line" />
-      <Btn label="हेडिंग 2" active={editor.isActive("heading", { level: 2 })} onClick={() => chain().toggleHeading({ level: 2 }).run()}>H2</Btn>
-      <Btn label="हेडिंग 3" active={editor.isActive("heading", { level: 3 })} onClick={() => chain().toggleHeading({ level: 3 }).run()}>H3</Btn>
-      <Btn label="बुलेट लिस्ट" active={editor.isActive("bulletList")} onClick={() => chain().toggleBulletList().run()}>•</Btn>
-      <Btn label="नंबर लिस्ट" active={editor.isActive("orderedList")} onClick={() => chain().toggleOrderedList().run()}>1.</Btn>
-      <Btn label="उद्धरण" active={editor.isActive("blockquote")} onClick={() => chain().toggleBlockquote().run()}>❝</Btn>
-      <Btn label="लाइन" onClick={() => chain().setHorizontalRule().run()}>―</Btn>
+      <Btn label="Heading 2" active={editor.isActive("heading", { level: 2 })} onClick={() => chain().toggleHeading({ level: 2 }).run()}>H2</Btn>
+      <Btn label="Heading 3" active={editor.isActive("heading", { level: 3 })} onClick={() => chain().toggleHeading({ level: 3 }).run()}>H3</Btn>
+      <Btn label="Bullet list" active={editor.isActive("bulletList")} onClick={() => chain().toggleBulletList().run()}>•</Btn>
+      <Btn label="Numbered list" active={editor.isActive("orderedList")} onClick={() => chain().toggleOrderedList().run()}>1.</Btn>
+      <Btn label="Quote" active={editor.isActive("blockquote")} onClick={() => chain().toggleBlockquote().run()}>❝</Btn>
+      <Btn label="Divider" onClick={() => chain().setHorizontalRule().run()}>―</Btn>
       <span className="mx-1 h-5 w-px bg-line" />
-      <Btn label="लिंक" active={editor.isActive("link")} onClick={setLink}>🔗</Btn>
-      <Btn label="इमेज" onClick={() => fileRef.current?.click()}>{busy ? "…" : "🖼"}</Btn>
-      <Btn label="YouTube लिंक" onClick={embedYoutube}>▶</Btn>
+      <Btn label="Link" active={editor.isActive("link")} onClick={setLink}>🔗</Btn>
+      <Btn label="Insert image from media library" onClick={() => setPicker(true)}>🖼</Btn>
+      <Btn label="Embed YouTube video" onClick={embedYoutube}>▶</Btn>
+      <Btn label="Embed tweet / X post" onClick={embedTweet}>𝕏</Btn>
       <span className="mx-1 h-5 w-px bg-line" />
       <Btn label="Undo" onClick={() => chain().undo().run()}>↶</Btn>
       <Btn label="Redo" onClick={() => chain().redo().run()}>↷</Btn>
-      <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => onPickImage(e.target.files?.[0])} />
+      <MediaPicker
+        open={picker}
+        onClose={() => setPicker(false)}
+        defaultAspect={null}
+        onPick={(m) => chain().setImage({ src: m.url, alt: m.alt ?? "", title: m.caption ?? undefined }).run()}
+      />
     </div>
   );
 }

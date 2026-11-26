@@ -9,8 +9,8 @@ export function BottomNav({ whatsappUrl }: { whatsappUrl: string | null }) {
   const pathname = usePathname();
   const items = [
     { href: "/", label: "होम", Icon: HomeIcon, active: pathname === "/" },
-    { href: "/national", label: "देश", Icon: GridIcon, active: pathname === "/national" || pathname.startsWith("/national/") },
-    { href: "/videos", label: "वीडियो", Icon: PlayIcon, active: pathname.startsWith("/videos") },
+    { href: "/latest", label: "ताज़ा", Icon: GridIcon, active: pathname.startsWith("/latest") },
+    { href: "/video", label: "वीडियो", Icon: PlayIcon, active: pathname.startsWith("/video") },
     { href: "/search", label: "खोज", Icon: SearchIcon, active: pathname.startsWith("/search") },
   ];
   return (

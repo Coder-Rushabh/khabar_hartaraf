@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { MoonIcon, ShareIcon, SunIcon } from "./icons";
+import { FacebookIcon, MoonIcon, ShareIcon, SunIcon, TelegramIcon, WhatsappIcon, XIcon } from "./icons";
 import { getBrowserClient } from "@/lib/supabase/browser";
 
 /** Today's date — rendered on the client so the page shell stays static. */
@@ -37,7 +37,7 @@ export function ThemeToggle() {
       type="button"
       onClick={toggle}
       aria-label={dark ? "लाइट मोड" : "डार्क मोड"}
-      className="grid size-7 place-items-center rounded-full transition hover:bg-white/15"
+      className="grid size-8 place-items-center rounded-full transition hover:bg-line hover:text-ink"
     >
       {dark ? <SunIcon /> : <MoonIcon />}
     </button>
@@ -57,39 +57,39 @@ export function ViewTracker({ articleId }: { articleId: string }) {
 
 export function ShareBar({ title, path }: { title: string; path: string }) {
   const [copied, setCopied] = useState(false);
+  const url = () => new URL(path, window.location.origin).toString();
+  const text = () => encodeURIComponent(`${title}
+${url()}`);
+  const go = (href: string) => window.open(href, "_blank", "noopener,noreferrer");
 
-  function url() {
-    return new URL(path, window.location.origin).toString();
-  }
-
-  async function nativeShare() {
-    if (navigator.share) {
-      await navigator.share({ title, url: url() }).catch(() => {});
-    } else {
+  async function copy() {
+    try {
       await navigator.clipboard.writeText(url());
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      /* clipboard blocked – ignore */
     }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
   }
 
-  function open(base: string) {
-    window.open(base + encodeURIComponent(`${title} ${url()}`), "_blank", "noopener,noreferrer");
-  }
-
-  const btn = "rounded-full px-3 py-1.5 text-sm font-semibold text-white transition hover:opacity-90";
+  // 44px tap targets; WhatsApp first (it matters most in India).
+  const btn = "grid size-11 place-items-center rounded-full text-white transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2";
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <button type="button" className={`${btn} bg-[#25d366]`} onClick={() => open("https://wa.me/?text=")}>
-        WhatsApp
+    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="शेयर करें">
+      <button type="button" aria-label="WhatsApp पर शेयर करें" className={`${btn} bg-[#25d366]`} onClick={() => go(`https://wa.me/?text=${text()}`)}>
+        <WhatsappIcon width={22} height={22} />
       </button>
-      <button type="button" className={`${btn} bg-[#1877f2]`} onClick={() => window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url())}`, "_blank", "noopener,noreferrer")}>
-        Facebook
+      <button type="button" aria-label="Facebook पर शेयर करें" className={`${btn} bg-[#1877f2]`} onClick={() => go(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url())}`)}>
+        <FacebookIcon width={20} height={20} />
       </button>
-      <button type="button" className={`${btn} bg-black`} onClick={() => open("https://x.com/intent/post?text=")}>
-        X
+      <button type="button" aria-label="X पर शेयर करें" className={`${btn} bg-black`} onClick={() => go(`https://x.com/intent/post?text=${text()}`)}>
+        <XIcon width={18} height={18} />
       </button>
-      <button type="button" onClick={nativeShare} className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-sm font-semibold">
-        <ShareIcon width={15} height={15} /> {copied ? "लिंक कॉपी हुआ" : "शेयर"}
+      <button type="button" aria-label="Telegram पर शेयर करें" className={`${btn} bg-[#229ed9]`} onClick={() => go(`https://t.me/share/url?url=${encodeURIComponent(url())}&text=${encodeURIComponent(title)}`)}>
+        <TelegramIcon width={20} height={20} />
+      </button>
+      <button type="button" onClick={copy} aria-live="polite" className="inline-flex h-11 items-center gap-1.5 rounded-full border border-line px-4 text-sm font-semibold hover:border-brand">
+        <ShareIcon width={16} height={16} /> {copied ? "लिंक कॉपी हुआ ✓" : "लिंक कॉपी"}
       </button>
     </div>
   );

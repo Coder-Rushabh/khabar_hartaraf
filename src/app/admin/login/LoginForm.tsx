@@ -7,14 +7,14 @@ export function LoginForm() {
   return (
     <ActionForm action={signIn} className="space-y-4">
       <div>
-        <label className={labelCls} htmlFor="email">ईमेल</label>
+        <label className={labelCls} htmlFor="email">Email</label>
         <input id="email" name="email" type="email" required autoComplete="email" className={inputCls} />
       </div>
       <div>
-        <label className={labelCls} htmlFor="password">पासवर्ड</label>
+        <label className={labelCls} htmlFor="password">Password</label>
         <input id="password" name="password" type="password" required autoComplete="current-password" className={inputCls} />
       </div>
-      <SubmitButton className="w-full py-2.5">लॉगिन</SubmitButton>
+      <SubmitButton className="min-h-11 w-full">Log in</SubmitButton>
     </ActionForm>
   );
 }

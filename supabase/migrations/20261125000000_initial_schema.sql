@@ -90,7 +90,7 @@ create table if not exists public.news_categories (
   name          text not null,
   slug          text not null unique,
   description   text,
-  color         text not null default '#d32f2f',
+  color         text not null default '#D7141A',
   sort_order    int  not null default 0,
   show_in_nav   boolean not null default true,
   show_on_home  boolean not null default true,

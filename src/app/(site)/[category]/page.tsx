@@ -1,88 +1,54 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { notFound } from "next/navigation";
-import { Suspense } from "react";
-import { getCategories, getCategoryWithArticles } from "@/lib/data";
-import { GridCard, OverlayCard } from "@/components/site/Cards";
+import { notFound, permanentRedirect } from "next/navigation";
+import { getCategories, getCategoryPage, getPage, getRedirect } from "@/lib/data";
+import { TrustPageView } from "@/lib/trust-pages";
+import { CategoryListing } from "@/components/site/CategoryListing";
+import { pageParam } from "@/components/site/Pagination";
 import { categoryPath, safeDecode } from "@/lib/utils";
+
+// Resolve on the server before streaming so missing pages get a real 404
+// and moved pages a real permanent redirect (not a client-side hop).
+export const instant = false;
 
 const PER_PAGE = 13;
 
 export async function generateStaticParams() {
-  const categories = await getCategories();
+  const categories = (await getCategories()).filter((c) => !c.parent_id);
   return categories.length ? categories.map((c) => ({ category: c.slug })) : [{ category: "national" }];
 }
 
-export async function generateMetadata({ params }: PageProps<"/[category]">): Promise<Metadata> {
-  const { category: slug } = await params;
-  const { category } = await getCategoryWithArticles(safeDecode(slug), 1, 1);
-  if (!category) return { title: "श्रेणी नहीं मिली" };
+export async function generateMetadata({ params, searchParams }: PageProps<"/[category]">): Promise<Metadata> {
+  const slug = safeDecode((await params).category);
+  const page = pageParam(await searchParams);
+  const { category } = await getCategoryPage(slug, 1, 1);
+  if (!category) {
+    const custom = await getPage(slug); // custom page from Admin → Pages
+    return custom
+      ? { title: custom.title, description: custom.seo_description ?? undefined, alternates: { canonical: `/${slug}` } }
+      : { title: "पेज नहीं मिला" };
+  }
+  const canonical = categoryPath(category) + (page > 1 ? `?page=${page}` : "");
   return {
-    title: `${category.name} की ताज़ा खबरें`,
+    title: `${category.name} की ताज़ा खबरें${page > 1 ? ` – पेज ${page}` : ""}`,
     description: category.description ?? `${category.name} से जुड़ी सभी ताज़ा हिंदी खबरें पढ़ें।`,
-    alternates: { canonical: categoryPath(category.slug) },
+    alternates: { canonical, types: { "application/rss+xml": `${categoryPath(category)}/feed.xml` } },
   };
 }
 
-export default function CategoryPage(props: PageProps<"/[category]">) {
-  return (
-    <Suspense fallback={<div className="h-96 animate-pulse rounded-lg bg-surface" />}>
-      <CategoryContent {...props} />
-    </Suspense>
-  );
-}
+export default async function CategoryPage({ params, searchParams }: PageProps<"/[category]">) {
+  const slug = safeDecode((await params).category);
+  const page = pageParam(await searchParams);
+  const data = await getCategoryPage(slug, page, PER_PAGE);
 
-async function CategoryContent({ params, searchParams }: PageProps<"/[category]">) {
-  const { category: slug } = await params;
-  const sp = await searchParams;
-  const page = Math.max(1, Number(sp.page) || 1);
-  const { category, articles, total } = await getCategoryWithArticles(safeDecode(slug), page, PER_PAGE);
-  if (!category) notFound();
+  if (!data.category) {
+    if (await getPage(slug)) return <TrustPageView slug={slug} />;
+    const to = await getRedirect(`/${slug}`);
+    if (to) permanentRedirect(to);
+    notFound();
+  }
+  // A sub-category always lives under its parent: /india/uttar-pradesh
+  if (data.category.parent) permanentRedirect(categoryPath(data.category));
+  if (page > data.articles.pages) notFound();
 
-  const pages = Math.max(1, Math.ceil(total / PER_PAGE));
-  const [lead, ...rest] = articles;
-
-  return (
-    <div>
-      <header className="mb-6 border-l-4 pl-4" style={{ borderColor: category.color }}>
-        <h1 className="text-3xl font-extrabold">{category.name}</h1>
-        {category.description && <p className="mt-1 text-muted">{category.description}</p>}
-      </header>
-
-      {articles.length === 0 ? (
-        <p className="rounded-lg bg-surface p-8 text-center text-muted">इस श्रेणी में अभी कोई खबर नहीं है।</p>
-      ) : (
-        <>
-          {page === 1 && lead && (
-            <div className="mb-8">
-              <OverlayCard article={lead} large priority />
-            </div>
-          )}
-          <div className="grid gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
-            {(page === 1 ? rest : articles).map((a) => (
-              <GridCard key={a.id} article={a} showExcerpt />
-            ))}
-          </div>
-        </>
-      )}
-
-      {pages > 1 && (
-        <nav className="mt-10 flex items-center justify-center gap-3" aria-label="पेज">
-          {page > 1 && (
-            <Link href={`${categoryPath(category.slug)}?page=${page - 1}`} className="rounded-full border border-line bg-surface px-4 py-2 font-semibold hover:border-brand">
-              ← पिछला
-            </Link>
-          )}
-          <span className="text-sm text-muted">
-            पेज {page} / {pages}
-          </span>
-          {page < pages && (
-            <Link href={`${categoryPath(category.slug)}?page=${page + 1}`} className="rounded-full border border-line bg-surface px-4 py-2 font-semibold hover:border-brand">
-              अगला →
-            </Link>
-          )}
-        </nav>
-      )}
-    </div>
-  );
+  return <CategoryListing data={data} />;
 }

@@ -8,8 +8,9 @@
   --ink: #18181b;
   --muted: #5f6368;
   --line: #e4e4e7;
-  --brand: #c62828;
-  --brand-dark: #8e0000;
+  /* Brand red #D7141A */
+  --brand: #d7141a;
+  --brand-dark: #a30f14;
   --accent: #ffb300;
 }
 
@@ -19,8 +20,9 @@
   --ink: #ececee;
   --muted: #a1a1aa;
   --line: #2a2a2e;
-  --brand: #ef5350;
-  --brand-dark: #b71c1c;
+  /* Brand red, lifted slightly for contrast on dark backgrounds */
+  --brand: #f0353b;
+  --brand-dark: #a30f14;
   --accent: #ffca28;
 }
 
@@ -33,18 +35,17 @@
   --color-brand: var(--brand);
   --color-brand-dark: var(--brand-dark);
   --color-accent: var(--accent);
-  --font-sans: var(--font-body), "Noto Sans Devanagari", system-ui, sans-serif;
-  --font-headline: var(--font-serif-dev), "Noto Serif Devanagari", Georgia, serif;
+  --font-sans: var(--font-poppins), "Poppins", "Nirmala UI", "Mangal", system-ui, sans-serif;
+  --font-headline: var(--font-sans);
   --container-site: 1600px;
 }
 
-/* Newspaper-style serif headlines; swap to var(--font-sans) for all-sans. */
 h1,
 h2,
 h3,
 .font-headline {
-  font-family: var(--font-serif-dev), "Noto Serif Devanagari", Georgia, serif;
-  letter-spacing: -0.005em;
+  font-family: var(--font-sans);
+  letter-spacing: -0.01em;
 }
 
 html {
@@ -150,4 +151,16 @@ body {
   float: left;
   height: 0;
   pointer-events: none;
+}
+
+/* YouTube embeds from the editor */
+.article-body div[data-youtube-video] iframe {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: 0.5rem;
+}
+.article-body .twitter-tweet {
+  margin-left: auto;
+  margin-right: auto;
 }

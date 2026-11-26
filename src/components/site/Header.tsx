@@ -1,75 +1,104 @@
 import Link from "next/link";
-import { getCategories, getFlagged, getSettings } from "@/lib/data";
+import { getCategories, getFlagged, getMenu, getSettings } from "@/lib/data";
 import { SocialLinks } from "./SocialLinks";
 import { ThemeToggle, TodayDate } from "./ClientBits";
 import { SearchIcon } from "./icons";
+import { Logo, Monogram } from "./Logo";
+import { MobileMenu, type MenuSection } from "./MobileMenu";
 import { articlePath, categoryPath } from "@/lib/utils";
 
 export async function Header() {
-  const [settings, categories] = await Promise.all([getSettings(), getCategories()]);
-  const nav = categories.filter((c) => c.show_in_nav);
+  const [settings, categories, headerMenu] = await Promise.all([getSettings(), getCategories(), getMenu("header")]);
+  const top = categories.filter((c) => !c.parent_id);
+  const nav = top.filter((c) => c.show_in_nav);
+  const sections: MenuSection[] = top.map((c) => ({
+    name: c.name,
+    href: categoryPath(c.slug),
+    children: categories
+      .filter((s) => s.parent_id === c.id)
+      .map((s) => ({ name: s.name, href: categoryPath({ slug: s.slug, parent: { slug: c.slug } }) })),
+  }));
 
   return (
     <header>
-      {/* Top bar */}
-      <div className="bg-brand-dark text-white">
-        <div className="mx-auto flex h-9 max-w-site items-center justify-between gap-4 px-4 lg:px-6 text-[13px]">
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-surface focus:px-3 focus:py-2">
+        मुख्य सामग्री पर जाएँ
+      </a>
+
+      {/* Top bar (desktop only — keeps the phone header small) */}
+      <div className="hidden border-b border-line bg-page text-muted md:block">
+        <div className="mx-auto flex h-9 max-w-site items-center justify-between gap-4 px-4 text-[13px] font-medium lg:px-6">
           <TodayDate />
           <div className="flex items-center gap-4">
-            <SocialLinks settings={settings} className="hidden sm:flex" />
+            <SocialLinks settings={settings} />
             <ThemeToggle />
           </div>
         </div>
       </div>
 
-      {/* Logo row */}
+      {/* Logo row: menu · logo · search */}
       <div className="border-b border-line bg-surface">
-        <div className="mx-auto flex max-w-site items-center justify-between gap-4 px-4 lg:px-6 py-4">
-          <Link href="/" className="group flex items-baseline gap-2">
-            <span className="font-headline text-3xl font-black leading-none tracking-tight text-brand sm:text-4xl">
-              {settings.site_name}
-            </span>
-            {settings.tagline && (
-              <span className="hidden text-sm font-medium text-muted md:inline">{settings.tagline}</span>
-            )}
-          </Link>
-          <form action="/search" className="hidden items-center overflow-hidden rounded-full border border-line bg-page md:flex">
-            <input
-              name="q"
-              placeholder="खबरें खोजें…"
-              aria-label="खबरें खोजें"
-              className="w-56 bg-transparent px-4 py-2 text-sm outline-none"
-            />
-            <button className="px-3 text-muted hover:text-brand" aria-label="खोजें">
+        <div className="mx-auto flex max-w-site items-center justify-between gap-2 px-2 py-2 sm:px-4 md:py-4 lg:px-6">
+          <div className="flex items-center gap-1">
+            <MobileMenu sections={sections} />
+            <Link href="/" className="flex items-end gap-3" aria-label={`${settings.site_name} — होम`}>
+              <Logo priority className="h-10 sm:h-12 lg:h-16" alt={settings.site_name} />
+              {settings.tagline && (
+                <span className="mb-1 hidden border-l-2 border-brand pl-3 text-sm font-semibold text-muted xl:inline">
+                  {settings.tagline}
+                </span>
+              )}
+            </Link>
+          </div>
+          <form action="/search" role="search" className="hidden items-center overflow-hidden rounded-full border border-line bg-page md:flex">
+            <input name="q" placeholder="खबरें खोजें…" aria-label="खबरें खोजें" className="w-56 bg-transparent px-4 py-2 outline-none" />
+            <button className="grid size-11 place-items-center text-muted hover:text-brand" aria-label="खोजें">
               <SearchIcon />
             </button>
           </form>
-          <Link href="/search" className="text-ink md:hidden" aria-label="खोजें">
+          <Link href="/search" className="grid size-11 place-items-center rounded-md hover:bg-page md:hidden" aria-label="खोजें">
             <SearchIcon width={22} height={22} />
           </Link>
         </div>
       </div>
 
-      {/* Category nav */}
-      <nav className="sticky top-0 z-30 bg-brand text-white shadow-md" aria-label="मुख्य मेन्यू">
-        <ul className="no-scrollbar mx-auto flex max-w-site items-center overflow-x-auto px-2 lg:px-4 text-[15px] font-semibold">
-          <li>
-            <Link href="/" className="block whitespace-nowrap px-3 py-2.5 hover:bg-black/15">होम</Link>
+      {/* Sticky category row — the only part that stays while scrolling (small) */}
+      <nav className="sticky top-0 z-30 bg-brand text-white shadow-md" aria-label="मुख्य सेक्शन">
+        <ul className="no-scrollbar mx-auto flex max-w-site items-center overflow-x-auto px-1 text-[15px] font-semibold lg:px-4">
+          <li className="shrink-0">
+            <Link href="/" aria-label="होम" className="flex h-11 items-center px-2 hover:bg-black/15">
+              <Monogram size={28} className="rounded-md ring-1 ring-white/40" />
+            </Link>
           </li>
-          {nav.map((c) => (
-            <li key={c.id}>
-              <Link href={categoryPath(c.slug)} className="block whitespace-nowrap px-3 py-2.5 hover:bg-black/15">
-                {c.name}
-              </Link>
-            </li>
-          ))}
-          <li>
-            <Link href="/videos" className="block whitespace-nowrap px-3 py-2.5 hover:bg-black/15">वीडियो</Link>
-          </li>
+          {headerMenu.length > 0
+            ? // Admin → Menus (header) overrides the automatic category menu
+              headerMenu.map((m) => (
+                <li key={m.id} className="shrink-0">
+                  <Link
+                    href={m.url}
+                    target={m.new_tab ? "_blank" : undefined}
+                    className="flex h-11 items-center whitespace-nowrap px-3 hover:bg-black/15"
+                  >
+                    {m.label}
+                  </Link>
+                </li>
+              ))
+            : [
+                ...nav.map((c) => (
+                  <li key={c.id} className="shrink-0">
+                    <Link href={categoryPath(c.slug)} className="flex h-11 items-center whitespace-nowrap px-3 hover:bg-black/15">
+                      {c.name}
+                    </Link>
+                  </li>
+                )),
+                <li key="video" className="shrink-0">
+                  <Link href="/video" className="flex h-11 items-center whitespace-nowrap px-3 hover:bg-black/15">वीडियो</Link>
+                </li>,
+              ]}
         </ul>
       </nav>
 
-      <BreakingTicker />
+      {settings.show_breaking && <BreakingTicker />}
     </header>
   );
 }

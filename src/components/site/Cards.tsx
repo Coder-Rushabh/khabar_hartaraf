@@ -29,7 +29,7 @@ export function Cover({
       ) : (
         <div
           className="absolute inset-0 grid place-items-center text-2xl font-extrabold text-white/90"
-          style={{ background: `linear-gradient(135deg, ${article.category?.color ?? "#c62828"}, #222)` }}
+          style={{ background: `linear-gradient(135deg, ${article.category?.color ?? "#D7141A"}, #222)` }}
         >
           {article.category?.name ?? "खबर"}
         </div>

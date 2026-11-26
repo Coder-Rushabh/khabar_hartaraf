@@ -34,7 +34,12 @@ const nextConfig: NextConfig = {
   // Old URL scheme → /<category>. Old /news/<post> links are redirected by the
   // article page itself, since the target needs the post's category.
   async redirects() {
-    return [{ source: "/category/:slug", destination: "/:slug", permanent: true }];
+    return [
+      { source: "/category/:slug", destination: "/:slug", permanent: true },
+      { source: "/tag/:tag", destination: "/topic/:tag", permanent: true },
+      { source: "/videos", destination: "/video", permanent: true },
+      { source: "/info/:page", destination: "/:page", permanent: true },
+    ];
   },
   experimental: {
     serverActions: { bodySizeLimit: "4mb" },

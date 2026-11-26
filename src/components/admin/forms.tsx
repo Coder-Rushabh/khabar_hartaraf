@@ -76,7 +76,7 @@ export function SubmitButton({
         className,
       )}
     >
-      {pending ? "रुकिए…" : children}
+      {pending ? "Please wait…" : children}
     </button>
   );
 }
@@ -85,8 +85,8 @@ export function SubmitButton({
 export function ConfirmForm({
   action,
   id,
-  label = "हटाएँ",
-  message = "क्या आप वाकई इसे हटाना चाहते हैं?",
+  label = "Delete",
+  message = "Are you sure you want to delete this?",
 }: {
   action: (fd: FormData) => Promise<void>;
   id: string;
