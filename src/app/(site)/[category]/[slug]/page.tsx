@@ -1,0 +1,370 @@
+import type { Metadata } from "next";
+import Image from "next/image";
+import Link from "next/link";
+import { notFound, permanentRedirect } from "next/navigation";
+import {
+  getArticleNotes,
+  getArticleBySlug,
+  getAuthorById,
+  getCategoryPage,
+  getLatest,
+  getMostViewed,
+  getReadNext,
+  getRedirect,
+  getSettings,
+  getRelated,
+} from "@/lib/data";
+import { GridCard, ListCard, NumberedItem, SectionHeader } from "@/components/site/Cards";
+import { CategoryListing } from "@/components/site/CategoryListing";
+import { ShareBar, ViewTracker } from "@/components/site/ClientBits";
+import { pageParam } from "@/components/site/Pagination";
+import { TweetEmbeds } from "@/components/site/TweetEmbeds";
+import { Ad } from "@/components/site/Ads";
+import { JsonLd, LOGO, breadcrumbSchema, toIST } from "@/lib/schema";
+import { SITE_URL } from "@/lib/supabase/env";
+import type { Article, Author } from "@/lib/types";
+import {
+  articlePath,
+  authorPath,
+  canOptimize,
+  categoryPath,
+  formatDateTime,
+  readingMinutes,
+  safeDecode,
+  sectionSlug,
+  stripHtml,
+  topicPath,
+} from "@/lib/utils";
+
+// Resolve on the server before streaming: real 404s and real permanent redirects.
+export const instant = false;
+
+export async function generateStaticParams() {
+  const latest = await getLatest(20);
+  // Cache Components needs at least one entry; other URLs render on demand.
+  return latest.length
+    ? latest.map((a) => ({ category: sectionSlug(a.category), slug: a.slug }))
+    : [{ category: "news", slug: "placeholder" }];
+}
+
+type Resolved =
+  | { kind: "subcategory"; data: Awaited<ReturnType<typeof getCategoryPage>> }
+  | { kind: "article"; article: Article }
+  | null;
+
+/** /<section>/<x>: x is a sub-category of <section>, or an article slug. */
+async function resolve(section: string, slug: string, page: number): Promise<Resolved> {
+  const sub = await getCategoryPage(slug, page, 13);
+  if (sub.category?.parent?.slug === section) return { kind: "subcategory", data: sub };
+  const article = await getArticleBySlug(slug);
+  return article ? { kind: "article", article } : null;
+}
+
+export async function generateMetadata({ params, searchParams }: PageProps<"/[category]/[slug]">): Promise<Metadata> {
+  const { category, slug } = await params;
+  const page = pageParam(await searchParams);
+  const r = await resolve(safeDecode(category), safeDecode(slug), page);
+  if (!r) return { title: "पेज नहीं मिला" };
+
+  if (r.kind === "subcategory") {
+    const c = r.data.category!;
+    return {
+      title: `${c.name} की ताज़ा खबरें${page > 1 ? ` – पेज ${page}` : ""}`,
+      description: c.description ?? `${c.name} से जुड़ी सभी ताज़ा हिंदी खबरें।`,
+      alternates: { canonical: categoryPath(c) + (page > 1 ? `?page=${page}` : "") },
+    };
+  }
+
+  const a = r.article;
+  const description = a.seo_description || a.excerpt || stripHtml(a.content).slice(0, 160);
+  const url = articlePath(a);
+  const shareImage = a.og_image_url || a.cover_image_url;
+  return {
+    title: a.seo_title || a.title,
+    description,
+    alternates: { canonical: a.canonical_url || url },
+    openGraph: {
+      type: "article",
+      url,
+      title: a.seo_title || a.title,
+      description,
+      publishedTime: toIST(a.published_at),
+      modifiedTime: toIST(a.updated_at),
+      section: a.category?.name,
+      tags: a.tags,
+      images: shareImage ? [{ url: shareImage, width: 1200, alt: a.image_caption || a.title }] : undefined,
+    },
+    twitter: { card: "summary_large_image", images: shareImage ? [shareImage] : undefined },
+    robots: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 },
+  };
+}
+
+export default async function Page({ params, searchParams }: PageProps<"/[category]/[slug]">) {
+  const { category, slug } = await params;
+  const section = safeDecode(category);
+  const key = safeDecode(slug);
+  const page = pageParam(await searchParams);
+  const r = await resolve(section, key, page);
+
+  if (!r) {
+    const to = await getRedirect(`/${section}/${key}`);
+    if (to) permanentRedirect(to);
+    notFound();
+  }
+  if (r.kind === "subcategory") {
+    if (page > r.data.articles.pages) notFound();
+    return <CategoryListing data={r.data} />;
+  }
+
+  // Wrong/old section in the URL (category changed) → canonical address.
+  const path = articlePath(r.article);
+  if (section !== sectionSlug(r.article.category)) permanentRedirect(path);
+  return <ArticleView article={r.article} path={path} />;
+}
+
+async function ArticleView({ article, path }: { article: Article; path: string }) {
+  const [related, mostViewed, settings, author, readNext, notes] = await Promise.all([
+    getRelated(article.category_id, article.id, 4),
+    getMostViewed(6),
+    getSettings(),
+    getAuthorById(article.author_id),
+    getReadNext(article.published_at, article.id),
+    getArticleNotes(article.id),
+  ]);
+  const updates = notes.filter((n) => n.kind === "update");
+  const corrections = notes.filter((n) => n.kind === "correction");
+
+  const byline = article.author_name || author?.full_name || `${settings.site_name} डेस्क`;
+  const updated =
+    article.published_at && new Date(article.updated_at).getTime() - new Date(article.published_at).getTime() > 5 * 60_000
+      ? article.updated_at
+      : null;
+  const tags = article.tags.filter((t) => t !== "demo");
+
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "NewsArticle",
+    headline: article.title,
+    description: article.excerpt ?? undefined,
+    image: article.og_image_url || article.cover_image_url ? [article.og_image_url || article.cover_image_url] : undefined,
+    datePublished: toIST(article.published_at),
+    dateModified: toIST(article.updated_at),
+    inLanguage: "hi-IN",
+    articleSection: article.category?.name,
+    keywords: tags.join(", "),
+    mainEntityOfPage: `${SITE_URL}${path}`,
+    author: author
+      ? { "@type": "Person", name: byline, url: `${SITE_URL}${authorPath(author.slug)}` }
+      : { "@type": "Organization", name: byline },
+    publisher: {
+      "@type": "NewsMediaOrganization",
+      name: settings.site_name,
+      url: SITE_URL,
+      logo: LOGO,
+    },
+    correction: corrections.map((c) => ({ "@type": "CorrectionComment", text: c.body, datePublished: toIST(c.created_at) })),
+  };
+  const crumbs = [
+    ...(article.category?.parent ? [{ name: article.category.parent.name, path: categoryPath(article.category.parent.slug) }] : []),
+    ...(article.category ? [{ name: article.category.name, path: categoryPath(article.category) }] : []),
+    { name: article.title, path },
+  ];
+
+  return (
+    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <article className="min-w-0 sm:rounded-lg sm:bg-surface sm:p-7 sm:shadow-sm">
+        <JsonLd data={[jsonLd, breadcrumbSchema(crumbs)]} />
+        <ViewTracker articleId={article.id} />
+
+        <nav className="mb-3 flex flex-wrap items-center gap-2 text-sm text-muted" aria-label="ब्रेडक्रम्ब">
+          <Link href="/" className="hover:text-brand">होम</Link>
+          {article.category?.parent && (
+            <>
+              <span aria-hidden>/</span>
+              <Link href={categoryPath(article.category.parent.slug)} className="hover:text-brand">
+                {article.category.parent.name}
+              </Link>
+            </>
+          )}
+          {article.category && (
+            <>
+              <span aria-hidden>/</span>
+              <Link href={categoryPath(article.category)} className="font-semibold hover:text-brand" style={{ color: article.category.color }}>
+                {article.category.name}
+              </Link>
+            </>
+          )}
+        </nav>
+
+        <h1 className="text-[1.6rem] font-extrabold leading-snug sm:text-4xl sm:leading-tight">{article.title}</h1>
+        {article.excerpt && <p className="mt-3 text-lg font-medium leading-relaxed text-muted">{article.excerpt}</p>}
+
+        {/* Byline */}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-y border-line py-3">
+          <div className="flex items-center gap-3">
+            <AuthorAvatar author={author} name={byline} size={44} />
+            <div className="text-sm leading-snug">
+              {author ? (
+                <Link href={authorPath(author.slug)} className="font-bold hover:text-brand">{byline}</Link>
+              ) : (
+                <p className="font-bold">{byline}</p>
+              )}
+              <p className="text-muted">
+                <span>प्रकाशित: <time dateTime={toIST(article.published_at)}>{formatDateTime(article.published_at)}</time></span>
+                {updated && (
+                  <span> · अपडेट: <time dateTime={toIST(updated)}>{formatDateTime(updated)}</time></span>
+                )}
+                <span> · {readingMinutes(article.content)} मिनट</span>
+              </p>
+            </div>
+          </div>
+          <ShareBar title={article.title} path={path} />
+        </div>
+
+        {updates.length > 0 && (
+          <div className="mt-4 rounded-md border-l-4 border-accent bg-accent/10 p-3 text-sm" role="note">
+            {updates.map((n) => (
+              <p key={n.id}>
+                <b>अपडेट ({formatDateTime(n.created_at)}):</b> {n.body}
+              </p>
+            ))}
+          </div>
+        )}
+
+        {article.cover_image_url && (
+          <figure className="-mx-4 mt-5 sm:mx-0">
+            <div className="relative aspect-video overflow-hidden bg-line sm:rounded-lg">
+              <Image
+                src={article.cover_image_url}
+                alt={article.image_caption || article.title}
+                fill
+                priority
+                unoptimized={!canOptimize(article.cover_image_url)}
+                sizes="(min-width: 1024px) 860px, 100vw"
+                className="object-cover"
+              />
+            </div>
+            {(article.image_caption || article.image_credit) && (
+              <figcaption className="mt-1.5 px-4 text-sm text-muted sm:px-0">
+                {article.image_caption}
+                {article.image_caption && article.image_credit && " · "}
+                {article.image_credit && <span className="text-xs">फ़ोटो: {article.image_credit}</span>}
+              </figcaption>
+            )}
+          </figure>
+        )}
+
+        <div className="article-body mt-6" dangerouslySetInnerHTML={{ __html: article.content }} />
+        <TweetEmbeds />
+
+        {corrections.length > 0 && (
+          <aside className="mt-8 rounded-md border border-line bg-page p-4 text-sm" aria-label="सुधार">
+            {corrections.map((n) => (
+              <p key={n.id} className="mt-2 first:mt-0">
+                <b className="text-brand">सुधार ({formatDateTime(n.created_at)}):</b> {n.body}
+              </p>
+            ))}
+            <p className="mt-2 text-xs text-muted">
+              हमारी <Link href="/corrections" className="underline">सुधार नीति</Link> पढ़ें।
+            </p>
+          </aside>
+        )}
+
+        <Ad slot="article_inline" className="mt-8 h-[250px] sm:h-[100px]" />
+
+        {tags.length > 0 && (
+          <div className="mt-8 flex flex-wrap gap-2">
+            {tags.map((t) => (
+              <Link key={t} href={topicPath(t)} className="inline-flex min-h-11 items-center rounded-full border border-line px-4 text-sm hover:border-brand hover:text-brand">
+                #{t}
+              </Link>
+            ))}
+          </div>
+        )}
+
+        <div className="mt-6 sm:hidden">
+          <p className="mb-2 text-sm font-semibold">यह खबर शेयर करें</p>
+          <ShareBar title={article.title} path={path} />
+        </div>
+
+        {author && (
+          <section className="mt-8 flex gap-4 rounded-lg border border-line p-4">
+            <AuthorAvatar author={author} name={byline} size={64} />
+            <div className="min-w-0">
+              <Link href={authorPath(author.slug)} className="text-lg font-bold hover:text-brand">{author.full_name}</Link>
+              {author.bio && <p className="mt-1 text-sm leading-relaxed text-muted">{author.bio}</p>}
+              <Link href={authorPath(author.slug)} className="mt-2 inline-block text-sm font-semibold text-brand">
+                सभी खबरें →
+              </Link>
+            </div>
+          </section>
+        )}
+
+        {settings.whatsapp_url && (
+          <a href={settings.whatsapp_url} target="_blank" rel="noopener noreferrer" className="mt-8 block rounded-lg bg-[#25d366]/10 p-4 text-center font-bold text-[#128c4a] dark:text-[#4ade80]">
+            ऐसी ही ताज़ा खबरों के लिए हमारा WhatsApp चैनल फ़ॉलो करें →
+          </a>
+        )}
+
+        {readNext && (
+          <section className="mt-8 rounded-lg bg-page p-4">
+            <p className="mb-3 text-sm font-bold uppercase tracking-wide text-brand">आगे पढ़ें</p>
+            <ListCard article={readNext} />
+          </section>
+        )}
+
+        {related.length > 0 && (
+          <section className="mt-10">
+            <SectionHeader title="ये भी पढ़ें" />
+            <div className="grid gap-5 sm:grid-cols-2">
+              {related.map((a) => (
+                <GridCard key={a.id} article={a} />
+              ))}
+            </div>
+          </section>
+        )}
+      </article>
+
+      <aside className="space-y-6 lg:sticky lg:top-14 lg:self-start">
+        <Ad slot="article_sidebar" className="h-[250px]" />
+        {mostViewed.length > 0 && (
+          <div className="rounded-lg bg-surface p-4 shadow-sm">
+            <SectionHeader title="ट्रेंडिंग" href="/trending" />
+            <ol className="-mt-2 divide-y divide-line">
+              {mostViewed.map((a, i) => (
+                <li key={a.id}>
+                  <NumberedItem article={a} n={i + 1} />
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+      </aside>
+    </div>
+  );
+}
+
+function AuthorAvatar({ author, name, size }: { author: Author | null; name: string; size: number }) {
+  if (author?.avatar_url) {
+    return (
+      <Image
+        src={author.avatar_url}
+        alt={name}
+        width={size}
+        height={size}
+        unoptimized={!canOptimize(author.avatar_url)}
+        className="shrink-0 rounded-full object-cover"
+        style={{ width: size, height: size }}
+      />
+    );
+  }
+  return (
+    <span
+      aria-hidden
+      className="grid shrink-0 place-items-center rounded-full bg-brand font-bold text-white"
+      style={{ width: size, height: size, fontSize: size * 0.42 }}
+    >
+      {name.trim().charAt(0)}
+    </span>
+  );
+}

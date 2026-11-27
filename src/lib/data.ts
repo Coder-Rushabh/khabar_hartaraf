@@ -1,0 +1,517 @@
+import "server-only";
+import { cacheLife, cacheTag } from "next/cache";
+import { createPublicClient } from "./supabase/public";
+import type { AdSlotRow, Article, ArticleCard, ArticleNote, Author, Category, MenuItem, SiteSettings, StaticPage, Video } from "./types";
+
+/**
+ * Public, cached reads. Every function is tagged "content" so the admin panel
+ * can refresh the whole public site with a single updateTag("content").
+ */
+
+export const CONTENT_TAG = "content";
+
+/** Category embed incl. its parent (sub-category articles live under the parent's URL). */
+const CATEGORY_EMBED = "category:news_categories(name,slug,color,parent:parent_id(name,slug))";
+const CARD_FIELDS = `id,title,slug,excerpt,cover_image_url,published_at,views,${CATEGORY_EMBED}`;
+
+const DEFAULT_SETTINGS: SiteSettings = {
+  site_name: "खबर हरतरफ",
+  tagline: "हर खबर, हर तरफ से",
+  about: null,
+  contact_email: null,
+  facebook_url: null,
+  instagram_url: null,
+  twitter_url: null,
+  youtube_url: null,
+  whatsapp_url: null,
+  telegram_url: null,
+  show_breaking: true,
+  robots_block_all: false,
+  robots_extra: null,
+  ga_measurement_id: null,
+  head_code: null,
+  org_legal_name: null,
+  org_address: null,
+  org_phone: null,
+  org_founded: null,
+  grievance_officer: null,
+  grievance_email: null,
+  registration_details: null,
+};
+
+type Filterable = {
+  in(column: string, values: string[]): Filterable;
+  lte(column: string, value: string): Filterable;
+};
+
+/** Only live stories: published, or scheduled whose time has come. */
+function published<T>(q: T): T {
+  return (q as unknown as Filterable)
+    .in("status", ["published", "scheduled"])
+    .lte("published_at", new Date().toISOString()) as unknown as T;
+}
+
+function asCards(rows: unknown): ArticleCard[] {
+  return (rows as ArticleCard[] | null) ?? [];
+}
+
+export type Paged<T> = { items: T[]; total: number; page: number; pages: number };
+const paged = <T,>(items: T[], total: number, page: number, perPage: number): Paged<T> => ({
+  items,
+  total,
+  page,
+  pages: Math.max(1, Math.ceil(total / perPage)),
+});
+
+// ---------------------------------------------------------------- site
+
+export async function getSettings(): Promise<SiteSettings> {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("hours");
+  const db = createPublicClient();
+  if (!db) return DEFAULT_SETTINGS;
+  const { data } = await db.from("news_site_settings").select("*").eq("id", 1).maybeSingle();
+  return { ...DEFAULT_SETTINGS, ...(data ?? {}) };
+}
+
+export async function getCategories(): Promise<Category[]> {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("hours");
+  const db = createPublicClient();
+  if (!db) return [];
+  const { data } = await db.from("news_categories").select("*").order("sort_order");
+  return (data as Category[] | null) ?? [];
+}
+
+export async function getRedirect(path: string): Promise<string | null> {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("hours");
+  const db = createPublicClient();
+  if (!db) return null;
+  const { data } = await db.from("news_redirects").select("to_path").eq("from_path", path).maybeSingle();
+  return (data?.to_path as string | undefined) ?? null;
+}
+
+// ---------------------------------------------------------------- lists
+
+export async function getLatest(limit = 12, offset = 0): Promise<ArticleCard[]> {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("minutes");
+  const db = createPublicClient();
+  if (!db) return [];
+  const { data } = await published(db.from("news_articles").select(CARD_FIELDS))
+    .order("published_at", { ascending: false })
+    .range(offset, offset + limit - 1);
+  return asCards(data);
+}
+
+export async function getLatestPage(page = 1, perPage = 20): Promise<Paged<ArticleCard>> {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("minutes");
+  const db = createPublicClient();
+  if (!db) return paged([], 0, page, perPage);
+  const from = (page - 1) * perPage;
+  const { data, count } = await published(db.from("news_articles").select(CARD_FIELDS, { count: "exact" }))
+    .order("published_at", { ascending: false })
+    .range(from, from + perPage - 1);
+  return paged(asCards(data), count ?? 0, page, perPage);
+}
+
+type Flag = "is_lead" | "is_featured" | "is_breaking" | "is_special";
+
+export async function getFlagged(flag: Flag, limit = 6): Promise<ArticleCard[]> {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("minutes");
+  const db = createPublicClient();
+  if (!db) return [];
+  let q = published(db.from("news_articles").select(CARD_FIELDS)).eq(flag, true);
+  // Homepage top stories follow the order set in Admin → Homepage.
+  if (flag === "is_featured") q = q.order("featured_rank", { ascending: true, nullsFirst: false });
+  const { data } = await q.order("published_at", { ascending: false }).limit(limit);
+  return asCards(data);
+}
+
+/** Most read in the last `days` days (trending). */
+export async function getMostViewed(limit = 6, days = 7): Promise<ArticleCard[]> {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("minutes");
+  const db = createPublicClient();
+  if (!db) return [];
+  const since = new Date(Date.now() - days * 24 * 3600 * 1000).toISOString();
+  const { data } = await published(db.from("news_articles").select(CARD_FIELDS))
+    .gte("published_at", since)
+    .order("views", { ascending: false })
+    .limit(limit);
+  const items = asCards(data);
+  // Quiet week? Fall back to all-time most read so the list is never empty.
+  if (items.length >= Math.min(limit, 3) || days >= 3650) return items;
+  return getMostViewed(limit, 3650);
+}
+
+// ---------------------------------------------------------------- categories
+
+export type CategoryPage = {
+  category: (Category & { parent: { name: string; slug: string } | null }) | null;
+  children: Category[];
+  articles: Paged<ArticleCard>;
+};
+
+/** A category (or sub-category) page; a parent's list includes its sub-categories' stories. */
+export async function getCategoryPage(slug: string, page = 1, perPage = 12): Promise<CategoryPage> {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("minutes");
+  const empty: CategoryPage = { category: null, children: [], articles: paged([], 0, page, perPage) };
+  const db = createPublicClient();
+  if (!db) return empty;
+  const { data: category } = await db
+    .from("news_categories")
+    .select("*, parent:parent_id(name,slug)")
+    .eq("slug", slug)
+    .maybeSingle();
+  if (!category) return empty;
+
+  const all = await getCategories();
+  const children = all.filter((c) => c.parent_id === category.id);
+  const ids = [category.id, ...children.map((c) => c.id)];
+
+  const from = (page - 1) * perPage;
+  const { data, count } = await published(db.from("news_articles").select(CARD_FIELDS, { count: "exact" }))
+    .in("category_id", ids)
+    .order("is_pinned", { ascending: false }) // pinned stories first
+    .order("published_at", { ascending: false })
+    .range(from, from + perPage - 1);
+  return {
+    category: category as CategoryPage["category"],
+    children,
+    articles: paged(asCards(data), count ?? 0, page, perPage),
+  };
+}
+
+export async function getHomeSections(perSection = 5) {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("minutes");
+  const all = await getCategories();
+  const top = all
+    .filter((c) => c.show_on_home && !c.parent_id)
+    .sort((a, b) => (a.home_sort ?? 0) - (b.home_sort ?? 0));
+  const db = createPublicClient();
+  if (!db) return [];
+  const sections = await Promise.all(
+    top.map(async (category) => {
+      const ids = [category.id, ...all.filter((c) => c.parent_id === category.id).map((c) => c.id)];
+      const { data } = await published(db.from("news_articles").select(CARD_FIELDS))
+        .in("category_id", ids)
+        .order("published_at", { ascending: false })
+        .limit(perSection);
+      return { category, articles: asCards(data) };
+    }),
+  );
+  return sections.filter((s) => s.articles.length > 0);
+}
+
+// ---------------------------------------------------------------- articles
+
+export async function getArticleBySlug(slug: string): Promise<Article | null> {
+  "use cache";
+  cacheTag(CONTENT_TAG, `article:${slug}`);
+  cacheLife("minutes");
+  const db = createPublicClient();
+  if (!db) return null;
+  const { data } = await published(db.from("news_articles").select(`*, ${CATEGORY_EMBED}`))
+    .eq("slug", slug)
+    .maybeSingle();
+  return (data as Article | null) ?? null;
+}
+
+export async function getRelated(categoryId: string | null, excludeId: string, limit = 4) {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("minutes");
+  const db = createPublicClient();
+  if (!db || !categoryId) return [];
+  const { data } = await published(db.from("news_articles").select(CARD_FIELDS))
+    .eq("category_id", categoryId)
+    .neq("id", excludeId)
+    .order("published_at", { ascending: false })
+    .limit(limit);
+  return asCards(data);
+}
+
+/** The story published just before this one ("Read next"). */
+export async function getReadNext(publishedAt: string | null, excludeId: string): Promise<ArticleCard | null> {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("minutes");
+  const db = createPublicClient();
+  if (!db || !publishedAt) return null;
+  const { data } = await published(db.from("news_articles").select(CARD_FIELDS))
+    .lt("published_at", publishedAt)
+    .neq("id", excludeId)
+    .order("published_at", { ascending: false })
+    .limit(1);
+  return asCards(data)[0] ?? null;
+}
+
+export async function getByTag(tag: string, page = 1, perPage = 20): Promise<Paged<ArticleCard>> {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("minutes");
+  const db = createPublicClient();
+  if (!db) return paged([], 0, page, perPage);
+  const from = (page - 1) * perPage;
+  const { data, count } = await published(db.from("news_articles").select(CARD_FIELDS, { count: "exact" }))
+    .contains("tags", [tag])
+    .order("published_at", { ascending: false })
+    .range(from, from + perPage - 1);
+  return paged(asCards(data), count ?? 0, page, perPage);
+}
+
+export type SearchFilters = { category?: string; range?: "day" | "week" | "month" | "year" };
+
+export async function searchArticles(query: string, filters: SearchFilters = {}, limit = 30) {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("minutes");
+  const db = createPublicClient();
+  const q = query.trim().replace(/[%_,()*]/g, " ").slice(0, 80);
+  if (!db || !q) return [];
+  let req = published(db.from("news_articles").select(CARD_FIELDS)).or(
+    `title.ilike.%${q}%,excerpt.ilike.%${q}%`,
+  );
+  if (filters.category) {
+    const all = await getCategories();
+    const cat = all.find((c) => c.slug === filters.category);
+    if (cat) req = req.in("category_id", [cat.id, ...all.filter((c) => c.parent_id === cat.id).map((c) => c.id)]);
+  }
+  if (filters.range) {
+    const days = { day: 1, week: 7, month: 31, year: 366 }[filters.range];
+    req = req.gte("published_at", new Date(Date.now() - days * 86400000).toISOString());
+  }
+  const { data } = await req.order("published_at", { ascending: false }).limit(limit);
+  return asCards(data);
+}
+
+/** Lightweight headline suggestions for the search box. */
+export async function suggestHeadlines(query: string, limit = 6) {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("minutes");
+  const db = createPublicClient();
+  const q = query.trim().replace(/[%_,()*]/g, " ").slice(0, 60);
+  if (!db || q.length < 2) return [];
+  const { data } = await published(db.from("news_articles").select(`title,slug,${CATEGORY_EMBED}`))
+    .ilike("title", `%${q}%`)
+    .order("published_at", { ascending: false })
+    .limit(limit);
+  return (data as Pick<ArticleCard, "title" | "slug" | "category">[] | null) ?? [];
+}
+
+// ---------------------------------------------------------------- authors
+
+export async function getAuthorBySlug(slug: string): Promise<Author | null> {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("hours");
+  const db = createPublicClient();
+  if (!db) return null;
+  const { data } = await db.from("news_authors").select("*").eq("slug", slug).maybeSingle();
+  return (data as Author | null) ?? null;
+}
+
+export async function getAuthorById(id: string | null): Promise<Author | null> {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("hours");
+  const db = createPublicClient();
+  if (!db || !id) return null;
+  const { data } = await db.from("news_authors").select("*").eq("id", id).maybeSingle();
+  return (data as Author | null) ?? null;
+}
+
+export async function getArticlesByAuthor(authorId: string, page = 1, perPage = 20): Promise<Paged<ArticleCard>> {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("minutes");
+  const db = createPublicClient();
+  if (!db) return paged([], 0, page, perPage);
+  const from = (page - 1) * perPage;
+  const { data, count } = await published(db.from("news_articles").select(CARD_FIELDS, { count: "exact" }))
+    .eq("author_id", authorId)
+    .order("published_at", { ascending: false })
+    .range(from, from + perPage - 1);
+  return paged(asCards(data), count ?? 0, page, perPage);
+}
+
+export async function getAuthors(): Promise<Author[]> {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("hours");
+  const db = createPublicClient();
+  if (!db) return [];
+  const { data } = await db.from("news_authors").select("*").order("full_name");
+  return (data as Author[] | null) ?? [];
+}
+
+// ---------------------------------------------------------------- videos
+
+export async function getVideos(limit = 12): Promise<Video[]> {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("hours");
+  const db = createPublicClient();
+  if (!db) return [];
+  const { data } = await db
+    .from("news_videos")
+    .select("*")
+    .eq("is_published", true)
+    .order("sort_order")
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  return (data as Video[] | null) ?? [];
+}
+
+export async function getVideoBySlug(slug: string): Promise<Video | null> {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("hours");
+  const db = createPublicClient();
+  if (!db) return null;
+  const { data } = await db.from("news_videos").select("*").eq("slug", slug).eq("is_published", true).maybeSingle();
+  return (data as Video | null) ?? null;
+}
+
+// ---------------------------------------------------------------- sitemap
+
+export async function getSitemapEntries() {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("hours");
+  const db = createPublicClient();
+  if (!db) return [];
+  const { data } = await published(
+    db.from("news_articles").select("slug,updated_at,category:news_categories(slug,parent:parent_id(slug))"),
+  )
+    .order("published_at", { ascending: false })
+    .limit(5000);
+  return (
+    (data as
+      | { slug: string; updated_at: string; category: { slug: string; parent: { slug: string } | null } | null }[]
+      | null) ?? []
+  );
+}
+
+// ---------------------------------------------------------------- notes, pages, menus, ads
+
+export async function getArticleNotes(articleId: string): Promise<ArticleNote[]> {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("minutes");
+  const db = createPublicClient();
+  if (!db) return [];
+  const { data } = await db
+    .from("news_article_notes")
+    .select("id,kind,body,created_at")
+    .eq("article_id", articleId)
+    .order("created_at", { ascending: false });
+  return (data as ArticleNote[] | null) ?? [];
+}
+
+export async function getPage(slug: string): Promise<StaticPage | null> {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("hours");
+  const db = createPublicClient();
+  if (!db) return null;
+  const { data } = await db.from("news_pages").select("*").eq("slug", slug).eq("is_published", true).maybeSingle();
+  return (data as StaticPage | null) ?? null;
+}
+
+export async function getPages(): Promise<StaticPage[]> {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("hours");
+  const db = createPublicClient();
+  if (!db) return [];
+  const { data } = await db.from("news_pages").select("*").eq("is_published", true).order("title");
+  return (data as StaticPage[] | null) ?? [];
+}
+
+export async function getMenu(menu: "header" | "footer"): Promise<MenuItem[]> {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("hours");
+  const db = createPublicClient();
+  if (!db) return [];
+  const { data } = await db.from("news_menu_items").select("*").eq("menu", menu).order("sort_order");
+  return (data as MenuItem[] | null) ?? [];
+}
+
+export async function getAdSlots(): Promise<Record<string, AdSlotRow>> {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("hours");
+  const db = createPublicClient();
+  if (!db) return {};
+  const { data } = await db.from("news_ad_slots").select("key,name,size_hint,code,is_active");
+  return Object.fromEntries(((data as AdSlotRow[] | null) ?? []).map((r) => [r.key, r]));
+}
+
+// ---------------------------------------------------------------- feeds & sitemaps
+
+/** Stories published in the last `hours` hours (Google News sitemap: 48h, max 1000). */
+export async function getRecentForNewsSitemap(hours = 48) {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("minutes");
+  const db = createPublicClient();
+  if (!db) return [];
+  const since = new Date(Date.now() - hours * 3600_000).toISOString();
+  const { data } = await published(
+    db.from("news_articles").select(`title,slug,published_at,tags,${CATEGORY_EMBED}`),
+  )
+    .gte("published_at", since)
+    .order("published_at", { ascending: false })
+    .limit(1000);
+  return (data as (Pick<ArticleCard, "title" | "slug" | "published_at" | "category"> & { tags: string[] })[] | null) ?? [];
+}
+
+/** Stories for an RSS feed: whole site, or one section (incl. its sub-categories). */
+export async function getFeedItems(sectionSlug?: string, limit = 50) {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("minutes");
+  const db = createPublicClient();
+  if (!db) return { category: null as Category | null, items: [] as (ArticleCard & { author_name: string | null; updated_at: string })[] };
+  let category: Category | null = null;
+  let q = published(db.from("news_articles").select(`${CARD_FIELDS},author_name,updated_at`));
+  if (sectionSlug) {
+    const all = await getCategories();
+    category = all.find((c) => c.slug === sectionSlug && !c.parent_id) ?? null;
+    if (!category) return { category: null, items: [] };
+    q = q.in("category_id", [category.id, ...all.filter((c) => c.parent_id === category!.id).map((c) => c.id)]);
+  }
+  const { data } = await q.order("published_at", { ascending: false }).limit(limit);
+  return { category, items: (data as (ArticleCard & { author_name: string | null; updated_at: string })[] | null) ?? [] };
+}
+
+/** Tags in use (for topic pages in the sitemap and the admin tag manager). */
+export async function getTagCounts(): Promise<{ tag: string; count: number }[]> {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("hours");
+  const db = createPublicClient();
+  if (!db) return [];
+  const { data } = await published(db.from("news_articles").select("tags")).limit(5000);
+  const counts = new Map<string, number>();
+  for (const r of (data as { tags: string[] }[] | null) ?? []) for (const t of r.tags) if (t !== "demo") counts.set(t, (counts.get(t) ?? 0) + 1);
+  return Array.from(counts, ([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count);
+}
