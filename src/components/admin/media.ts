@@ -62,10 +62,11 @@ export async function saveToLibrary(
 ): Promise<MediaItem> {
   const supabase = getBrowserClient();
   if (!supabase) throw new Error("Supabase is not configured.");
-  const now = new Date();
+  // Year/month folder in IST (not the browser's timezone): "2026-11-30T…" → 2026/11
+  const ist = new Date(Date.now() + 330 * 60_000).toISOString();
   // Descriptive file names help image SEO: /2026/11/delhi-rain-traffic-1a2b3c.webp
   const base = slugify(meta.alt || meta.fileName.replace(/\.[^.]+$/, ""), 60) || "image";
-  const path = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, "0")}/${base}-${crypto.randomUUID().slice(0, 6)}.webp`;
+  const path = `${ist.slice(0, 4)}/${ist.slice(5, 7)}/${base}-${crypto.randomUUID().slice(0, 6)}.webp`;
   const { error } = await supabase.storage.from("news-media").upload(path, blob, { cacheControl: "31536000", contentType: "image/webp" });
   if (error) throw new Error(error.message);
   const url = supabase.storage.from("news-media").getPublicUrl(path).data.publicUrl;

@@ -8,6 +8,7 @@ import { Placeholder } from "@tiptap/extensions";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { groupToc } from "@/lib/toc";
+import { socialKind } from "@/components/site/SocialEmbeds";
 import { isInternalHref, normalizeHref, type Follow } from "@/lib/link-policy";
 import { MediaPicker } from "./MediaPicker";
 
@@ -202,12 +203,26 @@ function Toolbar({ editor }: { editor: Editor }) {
     if (!chain().setYoutubeVideo({ src: url }).run()) alert("That doesn't look like a YouTube link.");
   }
 
-  function embedTweet() {
-    const url = prompt("Tweet / X post link (https://x.com/…/status/…)");
-    if (!url) return;
-    if (!/^https:\/\/(x|twitter)\.com\/[^/]+\/status\/\d+/.test(url)) return alert("That doesn't look like a tweet link.");
-    // Stored as a plain link on its own line; the article page turns it into an embedded tweet.
-    chain().insertContent(`<p><a href="${url}">${url}</a></p>`).run();
+  function embedSocial() {
+    const raw = prompt("Paste the post link — X / Twitter, Instagram, Facebook or Threads");
+    if (!raw) return;
+    const url = raw.trim();
+    if (!socialKind(url)) {
+      return alert(
+        "That doesn't look like a post link. Examples:\n" +
+          "• https://x.com/user/status/123…\n" +
+          "• https://www.instagram.com/p/ABC…/  (or /reel/…)\n" +
+          "• https://www.facebook.com/page/posts/…  (or /videos/…, /reel/…)\n" +
+          "• https://www.threads.net/@user/post/ABC…",
+      );
+    }
+    // Stored as a plain link on its own line; the article page turns it into the real embed.
+    chain()
+      .insertContent([
+        { type: "paragraph", content: [{ type: "text", text: url, marks: [{ type: "link", attrs: { href: url } }] }] },
+        { type: "paragraph" },
+      ])
+      .run();
   }
 
   return (
@@ -226,7 +241,7 @@ function Toolbar({ editor }: { editor: Editor }) {
       <Btn label="Link" active={linkOpen || editor.isActive("link")} onClick={() => setLinkOpen((o) => !o)}>🔗</Btn>
       <Btn label="Insert image from media library" onClick={() => setPicker(true)}>🖼</Btn>
       <Btn label="Embed YouTube video" onClick={embedYoutube}>▶</Btn>
-      <Btn label="Embed tweet / X post" onClick={embedTweet}>𝕏</Btn>
+      <Btn label="Embed social post (X, Instagram, Facebook, Threads)" onClick={embedSocial}>＃</Btn>
       <span className="mx-1 h-5 w-px bg-line" />
       <Btn label="Undo" onClick={() => chain().undo().run()}>↶</Btn>
       <Btn label="Redo" onClick={() => chain().redo().run()}>↷</Btn>

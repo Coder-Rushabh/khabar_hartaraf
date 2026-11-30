@@ -204,3 +204,45 @@ body {
   margin-left: auto;
   margin-right: auto;
 }
+/* Social embeds (X, Instagram, Facebook, Threads): centred, never wider than the column */
+.article-body .social-embed {
+  display: flex;
+  justify-content: center;
+  max-width: 100%;
+  overflow: hidden;
+}
+.article-body .social-embed > * {
+  max-width: min(540px, 100%) !important;
+  min-width: 0 !important;
+}
+.article-body .facebook-embed {
+  width: 500px;
+  height: 640px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--surface);
+}
+.article-body .facebook-embed--video {
+  height: auto;
+  aspect-ratio: 9 / 16;
+  max-height: 80vh;
+}
+/* Editor: show which pasted links will become embeds */
+.tiptap p > a:only-child[href*="instagram.com/"]::before,
+.tiptap p > a:only-child[href*="facebook.com/"]::before,
+.tiptap p > a:only-child[href*="fb.watch/"]::before,
+.tiptap p > a:only-child[href*="threads.net/"]::before,
+.tiptap p > a:only-child[href*="threads.com/"]::before,
+.tiptap p > a:only-child[href*="x.com/"]::before,
+.tiptap p > a:only-child[href*="twitter.com/"]::before {
+  content: "Embed ▸ ";
+  margin-right: 4px;
+  padding: 0 6px;
+  border-radius: 3px;
+  background: var(--line);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: none;
+  display: inline-block;
+}

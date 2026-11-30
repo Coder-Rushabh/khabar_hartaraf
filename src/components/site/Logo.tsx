@@ -25,14 +25,15 @@ export function Logo({
   if (tone === "light") {
     return (
       <span className={cn("inline-block", className)}>
-        <Image src="/brand/logo-dark.png" alt={alt} width={W} height={H} priority={priority} className={img} />
+        <Image src="/brand/logo-dark.png" alt={alt} width={W} height={H} loading={priority ? "eager" : undefined} className={img} />
       </span>
     );
   }
   return (
     <span className={cn("inline-block", className)}>
-      <Image src="/brand/logo.png" alt={alt} width={W} height={H} priority={priority} className={cn(img, "dark:hidden")} />
-      <Image src="/brand/logo-dark.png" alt={alt} width={W} height={H} priority={priority} className={cn(img, "hidden dark:block")} />
+      <Image src="/brand/logo.png" alt={alt} width={W} height={H} loading={priority ? "eager" : undefined} className={cn(img, "dark:hidden")} />
+      {/* Dark variant stays lazy: it's hidden in light mode, so don't preload it. */}
+      <Image src="/brand/logo-dark.png" alt={alt} width={W} height={H} className={cn(img, "hidden dark:block")} />
     </span>
   );
 }

@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 import { getAuthors, getCategories, getPages, getSitemapEntries, getTagCounts, getVideos } from "@/lib/data";
 import { SITE_URL } from "@/lib/supabase/env";
 import { TRUST_PAGES } from "@/lib/trust-pages";
+import { toIST } from "@/lib/schema";
 import { articlePath, authorPath, categoryPath, topicPath, videoPath } from "@/lib/utils";
 
 /** /sitemap.xml — regenerated automatically from the database (see also /news-sitemap.xml). */
@@ -31,10 +32,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         priority: parent ? 0.7 : 0.8,
       };
     }),
-    ...articles.map((a) => ({ url: u(articlePath(a)), lastModified: a.updated_at, priority: 0.7 })),
+    ...articles.map((a) => ({ url: u(articlePath(a)), lastModified: toIST(a.updated_at), priority: 0.7 })),
     ...tags.filter((t) => t.count >= 2).map((t) => ({ url: u(topicPath(t.tag)), changeFrequency: "daily" as const, priority: 0.5 })),
     ...authors.map((a) => ({ url: u(authorPath(a.slug)), changeFrequency: "weekly" as const, priority: 0.4 })),
-    ...videos.map((v) => ({ url: u(videoPath(v.slug)), lastModified: v.created_at, priority: 0.5 })),
+    ...videos.map((v) => ({ url: u(videoPath(v.slug)), lastModified: toIST(v.created_at), priority: 0.5 })),
     ...Array.from(pageSlugs).map((slug) => ({ url: u(`/${slug}`), changeFrequency: "monthly" as const, priority: 0.3 })),
   ];
 }

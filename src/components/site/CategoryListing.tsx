@@ -57,7 +57,7 @@ export function CategoryListing({ data }: { data: CategoryPage }) {
           <div>
             {first && lead && (
               <div className="mb-6">
-                <OverlayCard article={lead} large priority />
+                <OverlayCard article={lead} large preload />
               </div>
             )}
             {/* Phones: compact list. Larger screens: grid. */}

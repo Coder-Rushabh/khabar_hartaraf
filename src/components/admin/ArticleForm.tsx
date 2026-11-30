@@ -1,19 +1,29 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useState } from "react";
 import { saveArticle } from "@/app/admin/actions";
 import type { Article, Category, MediaItem, Role } from "@/lib/types";
-import { SLUG_RE, UNCATEGORIZED, slugify } from "@/lib/utils";
+import { SLUG_RE, articlePath, slugify } from "@/lib/utils";
 import { FormMessage, SubmitButton, inputCls, labelCls } from "./forms";
 import { RichEditor } from "./RichEditor";
 import { MediaPicker } from "./MediaPicker";
 import { SeoPreview } from "./SeoPreview";
 
-function toLocalInput(iso: string | null | undefined) {
+/**
+ * The publish-time field is always Indian Standard Time, whatever timezone the
+ * editor's computer (or the server) is set to. IST has no daylight saving, so
+ * it is a fixed UTC+05:30.
+ */
+const IST_OFFSET_MS = 330 * 60_000;
+
+function toIstInput(iso: string | null | undefined) {
   if (!iso) return "";
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  // Shift to IST, then read the UTC fields = IST wall-clock time.
+  return new Date(new Date(iso).getTime() + IST_OFFSET_MS).toISOString().slice(0, 16);
+}
+
+function fromIstInput(value: string) {
+  return value ? new Date(`${value}:00+05:30`).toISOString() : "";
 }
 
 const hint = "mt-1 text-xs text-muted";
@@ -44,20 +54,15 @@ export function ArticleForm({
   const isReporter = role === "reporter";
   const [excerpt, setExcerpt] = useState(article?.excerpt ?? "");
   const [categoryId, setCategoryId] = useState(article?.category_id ?? "");
-  // Converted to the browser's timezone after mount (server TZ may differ).
-  const [publishedLocal, setPublishedLocal] = useState("");
-  useEffect(() => setPublishedLocal(toLocalInput(article?.published_at)), [article?.published_at]);
+  // IST wall-clock time (same on server and browser, so no hydration mismatch).
+  const [publishedLocal, setPublishedLocal] = useState(() => toIstInput(article?.published_at));
 
-  const byId = new Map(categories.map((c) => [c.id, c]));
-  const sectionOf = (id: string | null | undefined) => {
-    const c = id ? byId.get(id) : undefined;
-    if (!c) return UNCATEGORIZED;
-    return c.parent_id ? (byId.get(c.parent_id)?.slug ?? c.slug) : c.slug;
-  };
   const tops = categories.filter((c) => !c.parent_id);
   const isPublished = article?.status === "published";
   const slugOk = slug === "" || SLUG_RE.test(slug);
-  const addressChanging = isPublished && (slug !== article!.slug || sectionOf(categoryId) !== sectionOf(article!.category_id));
+  // URL is /<slug>/<number>; the number is permanent, so only a slug edit changes the address.
+  const addressChanging = isPublished && slug !== article!.slug;
+  const articleNo = article?.article_no ?? null;
 
   function onPicked(m: MediaItem) {
     if (picker === "og") return setOgImage(m.url);
@@ -69,7 +74,7 @@ export function ArticleForm({
   return (
     <form action={formAction} className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
       <input type="hidden" name="id" value={article?.id ?? ""} />
-      <input type="hidden" name="published_at" value={publishedLocal ? new Date(publishedLocal).toISOString() : ""} />
+      <input type="hidden" name="published_at" value={fromIstInput(publishedLocal)} />
 
       {/* Main column */}
       <div className="min-w-0 space-y-5">
@@ -95,7 +100,7 @@ export function ArticleForm({
         <div>
           <label className={labelCls} htmlFor="slug">URL slug (English)</label>
           <div className="flex items-center gap-1">
-            <span className="whitespace-nowrap text-sm text-muted">/{sectionOf(categoryId)}/</span>
+            <span className="whitespace-nowrap text-sm text-muted">/</span>
             <input
               id="slug"
               name="slug"
@@ -109,6 +114,9 @@ export function ArticleForm({
               placeholder="short-english-headline"
               aria-invalid={!slugOk}
             />
+            <span className="whitespace-nowrap font-mono text-sm text-muted" title="Permanent story number, given when first published">
+              /{articleNo ?? "№"}
+            </span>
             <button
               type="button"
               onClick={() => {
@@ -122,6 +130,8 @@ export function ArticleForm({
           </div>
           <p className={hint}>
             Short English words joined by hyphens, e.g. <code>delhi-weather-update</code>. Hindi is transliterated automatically — shorten it if you can.
+            {" "}Address: <code>/{slug || "…"}/{articleNo ?? "№"}</code>
+            {articleNo ? " — the number never changes." : " — the number is given automatically when the story is first published."}
           </p>
           {!slugOk && <p className="mt-1 text-xs font-semibold text-red-600">Only lowercase English letters, numbers and single hyphens.</p>}
           {addressChanging && (
@@ -141,7 +151,7 @@ export function ArticleForm({
         <div>
           <span className={labelCls}>Story</span>
           <RichEditor name="content" initialHtml={article?.content ?? ""} toc />
-          <p className={hint}>Toolbar: headings, lists, quotes, links, images, YouTube videos and tweets (paste the tweet link).</p>
+          <p className={hint}>Toolbar: headings, lists, quotes, links, images, YouTube videos and social posts (＃ — paste an X, Instagram, Facebook or Threads post link; it shows as the real post on the site).</p>
         </div>
 
         <details className="rounded-md border border-line bg-surface p-4" open={Boolean(article?.seo_title || article?.canonical_url || article?.og_image_url)}>
@@ -150,7 +160,7 @@ export function ArticleForm({
             <SeoPreview
               title={seoTitle || title}
               description={seoDesc || excerpt}
-              url={`/${sectionOf(categoryId)}/${slug || "…"}`}
+              url={`/${slug || "…"}/${articleNo ?? "№"}`}
               image={ogImage || cover}
             />
             <div>
@@ -199,14 +209,14 @@ export function ArticleForm({
             {isReporter && <p className={hint}>As a reporter you can save drafts and submit for review; an editor publishes.</p>}
           </div>
           <div>
-            <label className={labelCls} htmlFor="published_local">Publish time</label>
+            <label className={labelCls} htmlFor="published_local">Publish time (IST)</label>
             <input id="published_local" type="datetime-local" value={publishedLocal} onChange={(e) => setPublishedLocal(e.target.value)} className={inputCls} />
-            <p className={hint}>Empty = now. A future time schedules the story to go live automatically.</p>
+            <p className={hint}>Indian Standard Time (UTC+05:30). Empty = now. A future time schedules the story to go live automatically.</p>
           </div>
           <FormMessage state={state} />
           <SubmitButton className="min-h-11 w-full">Save</SubmitButton>
           {isPublished && !isReporter && (
-            <a href={`/${sectionOf(article!.category_id)}/${article!.slug}`} target="_blank" className="block text-center text-sm font-semibold text-brand hover:underline">
+            <a href={articlePath(article!)} target="_blank" className="block text-center text-sm font-semibold text-brand hover:underline">
               View on site ↗
             </a>
           )}

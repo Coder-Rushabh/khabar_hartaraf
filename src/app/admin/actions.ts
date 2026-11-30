@@ -81,8 +81,13 @@ function cleanContent(html: string) {
   });
 }
 
-type PathRow = { slug: string; status: string; category: { slug: string; parent: { slug: string } | null } | null };
-const PATH_FIELDS = "slug,status,category:news_categories(slug,parent:parent_id(slug))";
+type PathRow = {
+  slug: string;
+  article_no: number | null;
+  status: string;
+  category: { slug: string; parent: { slug: string } | null } | null;
+};
+const PATH_FIELDS = "slug,article_no,status,category:news_categories(slug,parent:parent_id(slug))";
 
 export async function saveArticle(_: FormState, fd: FormData): Promise<FormState> {
   const { supabase, user, profile } = await requireStaff();

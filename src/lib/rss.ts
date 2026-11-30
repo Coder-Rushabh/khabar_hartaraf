@@ -7,6 +7,12 @@ const esc = (s: string) =>
 
 type FeedItem = ArticleCard & { author_name: string | null; updated_at: string };
 
+/** RFC 822 date in IST, e.g. "Mon, 30 Nov 2026 13:46:00 +0530". */
+function rfc822IST(iso: string) {
+  const s = new Date(new Date(iso).getTime() + 330 * 60_000).toUTCString(); // "Mon, 30 Nov 2026 13:46:00 GMT"
+  return s.replace(/GMT$/, "+0530");
+}
+
 /** RSS 2.0 with media:content images (picked up by Google News, Feedly, Dailyhunt etc.). */
 export function buildRss(opts: { title: string; link: string; selfUrl: string; description: string; items: FeedItem[] }) {
   const items = opts.items
@@ -16,7 +22,7 @@ export function buildRss(opts: { title: string; link: string; selfUrl: string; d
     <title>${esc(a.title)}</title>
     <link>${link}</link>
     <guid isPermaLink="true">${link}</guid>
-    ${a.published_at ? `<pubDate>${new Date(a.published_at).toUTCString()}</pubDate>` : ""}
+    ${a.published_at ? `<pubDate>${rfc822IST(a.published_at)}</pubDate>` : ""}
     ${a.author_name ? `<dc:creator>${esc(a.author_name)}</dc:creator>` : ""}
     ${a.category ? `<category>${esc(a.category.name)}</category>` : ""}
     ${a.excerpt ? `<description>${esc(a.excerpt)}</description>` : ""}
@@ -34,7 +40,7 @@ export function buildRss(opts: { title: string; link: string; selfUrl: string; d
   <description>${esc(opts.description)}</description>
   <language>hi-IN</language>
   <image><url>${SITE_URL}/brand/icon-192.png</url><title>${esc(opts.title)}</title><link>${opts.link}</link></image>
-  ${opts.items[0]?.published_at ? `<lastBuildDate>${new Date(opts.items[0].published_at).toUTCString()}</lastBuildDate>` : ""}
+  ${opts.items[0]?.published_at ? `<lastBuildDate>${rfc822IST(opts.items[0].published_at)}</lastBuildDate>` : ""}
 ${items}
 </channel>
 </rss>`;

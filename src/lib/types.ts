@@ -43,6 +43,8 @@ export type ArticleCard = {
   id: string;
   title: string;
   slug: string;
+  /** Permanent public number, given on first publish: /<slug>/<article_no>. Null for never-published drafts. */
+  article_no: number | null;
   excerpt: string | null;
   cover_image_url: string | null;
   published_at: string | null;

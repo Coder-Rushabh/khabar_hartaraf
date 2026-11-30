@@ -5,6 +5,7 @@ import { notFound, permanentRedirect } from "next/navigation";
 import {
   getArticleNotes,
   getArticleBySlug,
+  getArticleByNumber,
   getAuthorById,
   getCategoryPage,
   getLatest,
@@ -18,7 +19,7 @@ import { GridCard, ListCard, NumberedItem, SectionHeader } from "@/components/si
 import { CategoryListing } from "@/components/site/CategoryListing";
 import { ShareBar, ViewTracker } from "@/components/site/ClientBits";
 import { pageParam } from "@/components/site/Pagination";
-import { TweetEmbeds } from "@/components/site/TweetEmbeds";
+import { SocialEmbeds } from "@/components/site/SocialEmbeds";
 import { Ad } from "@/components/site/Ads";
 import { JsonLd, LOGO, breadcrumbSchema, toIST } from "@/lib/schema";
 import { SITE_URL } from "@/lib/supabase/env";
@@ -26,6 +27,9 @@ import { applyLinkPolicy } from "@/lib/links";
 import { buildToc } from "@/lib/toc";
 import { TableOfContents } from "@/components/site/TableOfContents";
 import { AlsoRead } from "@/components/site/AlsoRead";
+import { ReadingProgress } from "@/components/site/ReadingProgress";
+import { ExpandableArticle } from "@/components/site/ExpandableArticle";
+import { TrendingList } from "@/components/site/TrendingList";
 import { splitForAlsoRead } from "@/lib/also-read";
 import type { Article, Author } from "@/lib/types";
 import {
@@ -36,7 +40,6 @@ import {
   formatDateTime,
   readingMinutes,
   safeDecode,
-  sectionSlug,
   stripHtml,
   topicPath,
 } from "@/lib/utils";
@@ -44,11 +47,22 @@ import {
 // Resolve on the server before streaming: real 404s and real permanent redirects.
 export const instant = false;
 
+/**
+ * Two-segment URLs. The folder names are historical; the segments mean:
+ *
+ *   /<post-slug>/<number>     → article (canonical form, e.g. /maharashtra-politics-update/125)
+ *   /<section>/<sub-category> → sub-category listing, e.g. /india/uttar-pradesh
+ *   /<section>/<post-slug>    → OLD article URL → 301 to /<post-slug>/<number>
+ *
+ * Any non-canonical form of an article URL (old structure, edited slug,
+ * capital letters) permanently redirects to the one canonical URL, so each
+ * story is reachable at exactly one address.
+ */
 export async function generateStaticParams() {
-  const latest = await getLatest(20);
+  const latest = (await getLatest(20)).filter((a) => a.article_no);
   // Cache Components needs at least one entry; other URLs render on demand.
   return latest.length
-    ? latest.map((a) => ({ category: sectionSlug(a.category), slug: a.slug }))
+    ? latest.map((a) => ({ category: a.slug, slug: String(a.article_no) }))
     : [{ category: "news", slug: "placeholder" }];
 }
 
@@ -57,11 +71,17 @@ type Resolved =
   | { kind: "article"; article: Article }
   | null;
 
-/** /<section>/<x>: x is a sub-category of <section>, or an article slug. */
-async function resolve(section: string, slug: string, page: number): Promise<Resolved> {
-  const sub = await getCategoryPage(slug, page, 13);
-  if (sub.category?.parent?.slug === section) return { kind: "subcategory", data: sub };
-  const article = await getArticleBySlug(slug);
+async function resolve(first: string, second: string, page: number): Promise<Resolved> {
+  // /<slug>/<number>
+  if (/^\d{1,15}$/.test(second)) {
+    const article = await getArticleByNumber(Number(second));
+    if (article) return { kind: "article", article };
+  }
+  // /<section>/<sub-category>
+  const sub = await getCategoryPage(second, page, 13);
+  if (sub.category?.parent?.slug === first) return { kind: "subcategory", data: sub };
+  // Old /<section>/<post-slug>
+  const article = await getArticleBySlug(second);
   return article ? { kind: "article", article } : null;
 }
 
@@ -121,15 +141,16 @@ export default async function Page({ params, searchParams }: PageProps<"/[catego
     return <CategoryListing data={r.data} />;
   }
 
-  // Wrong/old section in the URL (category changed) → canonical address.
+  // Old structure, edited slug or wrong case → the one canonical address (301/308).
   const path = articlePath(r.article);
-  if (section !== sectionSlug(r.article.category)) permanentRedirect(path);
+  if (`/${section}/${key}` !== path) permanentRedirect(path);
   return <ArticleView article={r.article} path={path} />;
 }
 
 async function ArticleView({ article, path }: { article: Article; path: string }) {
-  const [mostViewed, settings, author, readNext, notes] = await Promise.all([
-    getMostViewed(6),
+  const [mostViewed, latestAll, settings, author, readNext, notes] = await Promise.all([
+    getMostViewed(8),
+    getLatest(8),
     getSettings(),
     getAuthorById(article.author_id),
     getReadNext(article.published_at, article.id),
@@ -146,6 +167,9 @@ async function ArticleView({ article, path }: { article: Article; path: string }
     alsoRead.push(...fill.slice(0, 2 - alsoRead.length));
   }
   const related = recs.slice(2, 8);
+  // Most-read stories (never the one being read) and the newest ones for the sidebar.
+  const trendingHere = mostViewed.filter((a) => a.id !== article.id).slice(0, 4);
+  const latestSide = latestAll.filter((a) => a.id !== article.id).slice(0, 6);
   const updates = notes.filter((n) => n.kind === "update");
   const corrections = notes.filter((n) => n.kind === "correction");
 
@@ -190,7 +214,8 @@ async function ArticleView({ article, path }: { article: Article; path: string }
 
   return (
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <article className="min-w-0 sm:rounded-lg sm:bg-surface sm:p-7 sm:shadow-sm">
+      <ReadingProgress target="#article-main" />
+      <article id="article-main" className="min-w-0 sm:rounded-lg sm:bg-surface sm:p-7 sm:shadow-sm">
         <JsonLd data={[jsonLd, breadcrumbSchema(crumbs)]} />
         <ViewTracker articleId={article.id} />
 
@@ -256,7 +281,8 @@ async function ArticleView({ article, path }: { article: Article; path: string }
                 src={article.cover_image_url}
                 alt={article.image_caption || article.title}
                 fill
-                priority
+                loading="eager"
+                fetchPriority="high"
                 unoptimized={!canOptimize(article.cover_image_url)}
                 sizes="(min-width: 1024px) 860px, 100vw"
                 className="object-cover"
@@ -273,10 +299,15 @@ async function ArticleView({ article, path }: { article: Article; path: string }
         )}
 
         <TableOfContents items={toc.items} />
-        <div className="article-body mt-6" dangerouslySetInnerHTML={{ __html: bodyBefore }} />
-        <AlsoRead articles={alsoRead} />
-        {bodyAfter && <div className="article-body" dangerouslySetInnerHTML={{ __html: bodyAfter }} />}
-        <TweetEmbeds />
+        {/* Preview + "और पढ़ें" — expands inline; full text is in the HTML for search engines. */}
+        <ExpandableArticle long={stripHtml(article.content).length > 900 || /<(img|iframe)\b/.test(article.content)}>
+          <div className="article-body mt-6" dangerouslySetInnerHTML={{ __html: bodyBefore }} />
+          <AlsoRead articles={alsoRead} />
+          {bodyAfter && <div className="article-body" dangerouslySetInnerHTML={{ __html: bodyAfter }} />}
+        </ExpandableArticle>
+        <SocialEmbeds />
+
+        <TrendingList articles={trendingHere} />
 
         {corrections.length > 0 && (
           <aside className="mt-8 rounded-md border border-line bg-page p-4 text-sm" aria-label="सुधार">
@@ -351,11 +382,12 @@ async function ArticleView({ article, path }: { article: Article; path: string }
 
       <aside className="space-y-6 lg:sticky lg:top-14 lg:self-start">
         <Ad slot="article_sidebar" className="h-[250px]" />
-        {mostViewed.length > 0 && (
+        {/* Trending is in the article column; the sidebar shows the newest stories instead. */}
+        {latestSide.length > 0 && (
           <div className="rounded-lg bg-surface p-4 shadow-sm">
-            <SectionHeader title="ट्रेंडिंग" href="/trending" />
+            <SectionHeader title="ताज़ा खबरें" href="/latest" />
             <ol className="-mt-2 divide-y divide-line">
-              {mostViewed.map((a, i) => (
+              {latestSide.map((a, i) => (
                 <li key={a.id}>
                   <NumberedItem article={a} n={i + 1} />
                 </li>

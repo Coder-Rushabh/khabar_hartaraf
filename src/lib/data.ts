@@ -12,7 +12,7 @@ export const CONTENT_TAG = "content";
 
 /** Category embed incl. its parent (sub-category articles live under the parent's URL). */
 const CATEGORY_EMBED = "category:news_categories(name,slug,color,parent:parent_id(name,slug))";
-const CARD_FIELDS = `id,title,slug,excerpt,cover_image_url,published_at,views,${CATEGORY_EMBED}`;
+const CARD_FIELDS = `id,title,slug,article_no,excerpt,cover_image_url,published_at,views,${CATEGORY_EMBED}`;
 
 const DEFAULT_SETTINGS: SiteSettings = {
   site_name: "खबर हरतरफ",
@@ -242,6 +242,19 @@ const IGNORED_TAGS = new Set(["demo"]);
  * section + up to 1 for freshness. Ties go to the newer story. The article
  * itself (and anything in `excludeIds`) is never returned.
  */
+/** A live story by its permanent public number (the /<slug>/<number> URL). */
+export async function getArticleByNumber(no: number): Promise<Article | null> {
+  "use cache";
+  cacheTag(CONTENT_TAG, `article-no:${no}`);
+  cacheLife("minutes");
+  const db = createPublicClient();
+  if (!db || !Number.isSafeInteger(no) || no < 1) return null;
+  const { data } = await published(db.from("news_articles").select(`*, ${CATEGORY_EMBED}`))
+    .eq("article_no", no)
+    .maybeSingle();
+  return (data as Article | null) ?? null;
+}
+
 export async function getRelated(
   article: { id: string; category_id: string | null; tags: string[] },
   limit = 6,
@@ -366,11 +379,11 @@ export async function suggestHeadlines(query: string, limit = 6) {
   const db = createPublicClient();
   const q = query.trim().replace(/[%_,()*]/g, " ").slice(0, 60);
   if (!db || q.length < 2) return [];
-  const { data } = await published(db.from("news_articles").select(`title,slug,${CATEGORY_EMBED}`))
+  const { data } = await published(db.from("news_articles").select(`title,slug,article_no,${CATEGORY_EMBED}`))
     .ilike("title", `%${q}%`)
     .order("published_at", { ascending: false })
     .limit(limit);
-  return (data as Pick<ArticleCard, "title" | "slug" | "category">[] | null) ?? [];
+  return (data as Pick<ArticleCard, "title" | "slug" | "article_no" | "category">[] | null) ?? [];
 }
 
 // ---------------------------------------------------------------- authors
@@ -456,13 +469,13 @@ export async function getSitemapEntries() {
   const db = createPublicClient();
   if (!db) return [];
   const { data } = await published(
-    db.from("news_articles").select("slug,updated_at,category:news_categories(slug,parent:parent_id(slug))"),
+    db.from("news_articles").select("slug,article_no,updated_at,category:news_categories(slug,parent:parent_id(slug))"),
   )
     .order("published_at", { ascending: false })
     .limit(5000);
   return (
     (data as
-      | { slug: string; updated_at: string; category: { slug: string; parent: { slug: string } | null } | null }[]
+      | { slug: string; article_no: number | null; updated_at: string; category: { slug: string; parent: { slug: string } | null } | null }[]
       | null) ?? []
   );
 }
@@ -534,12 +547,12 @@ export async function getRecentForNewsSitemap(hours = 48) {
   if (!db) return [];
   const since = new Date(Date.now() - hours * 3600_000).toISOString();
   const { data } = await published(
-    db.from("news_articles").select(`title,slug,published_at,tags,${CATEGORY_EMBED}`),
+    db.from("news_articles").select(`title,slug,article_no,published_at,tags,${CATEGORY_EMBED}`),
   )
     .gte("published_at", since)
     .order("published_at", { ascending: false })
     .limit(1000);
-  return (data as (Pick<ArticleCard, "title" | "slug" | "published_at" | "category"> & { tags: string[] })[] | null) ?? [];
+  return (data as (Pick<ArticleCard, "title" | "slug" | "article_no" | "published_at" | "category"> & { tags: string[] })[] | null) ?? [];
 }
 
 /** Stories for an RSS feed: whole site, or one section (incl. its sub-categories). */

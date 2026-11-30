@@ -1,28 +1,42 @@
+import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { getFlagged, getHomeSections, getLatest, getMostViewed, getSettings, getVideos } from "@/lib/data";
-import { GridCard, ListCard, NumberedItem, OverlayCard, SectionHeader } from "@/components/site/Cards";
+import { getCategories, getFlagged, getHomeSections, getLatest, getMostViewed, getSettings, getVideos } from "@/lib/data";
+import { GridCard, ListCard, NumberedItem, OverlayCard, SectionHeader, StackCard } from "@/components/site/Cards";
 import { PlayIcon, WhatsappIcon } from "@/components/site/icons";
-import type { ArticleCard } from "@/lib/types";
-import { categoryPath, videoPath } from "@/lib/utils";
+import type { ArticleCard, Category } from "@/lib/types";
+import { articlePath, categoryPath, formatDateTime, videoPath } from "@/lib/utils";
 import { Ad } from "@/components/site/Ads";
 import { JsonLd, organizationSchema, websiteSchema } from "@/lib/schema";
 
+// Canonical URL for the homepage. Title, description, robots
+// (max-image-preview:large) and Open Graph come from the root layout.
+export const metadata: Metadata = {
+  alternates: { canonical: "/", languages: { "hi-IN": "/" }, types: { "application/rss+xml": "/feed.xml" } },
+};
+
 /**
- * Homepage (developer brief): one lead story, 3–5 secondary stories, Latest and
- * Trending lists, then one block per section. The editor chooses the lead
- * ("Lead story") and secondary stories ("Top story") in the admin.
+ * Homepage. Heading outline (SEO): one H1 (site name) → an H2 per block
+ * (breaking, top stories, latest, special, each category, all sections,
+ * video) → H3 per story card.
+ *
+ * Breaking: stories flagged "Breaking". Lead: editor's "Lead story" pick.
+ * Top stories: "Top story" flags, topped up with the newest stories.
+ * Every top-level category gets its own block (admins can hide one under
+ * Admin → Homepage), and "सभी सेक्शन" links to every category + sub-category.
  */
 export default async function HomePage() {
-  const [leadPick, featured, latest, special, sections, trending, videos, settings] = await Promise.all([
+  const [leadPick, featured, latest, breaking, special, sections, trending, videos, settings, categories] = await Promise.all([
     getFlagged("is_lead", 1),
     getFlagged("is_featured", 6),
     getLatest(20),
+    getFlagged("is_breaking", 6),
     getFlagged("is_special", 4),
     getHomeSections(5),
     getMostViewed(6),
     getVideos(8),
     getSettings(),
+    getCategories(),
   ]);
 
   if (latest.length === 0) return <EmptyState />;
@@ -30,30 +44,33 @@ export default async function HomePage() {
   // Lead: editor's pick → newest top story → newest story.
   const lead = leadPick[0] ?? featured[0] ?? latest[0];
   const used = new Set([lead.id]);
+  const breakingList = take(breaking, used, 4);
   const secondary = take(uniq([...featured, ...latest]), used, 4);
   const latestList = take(latest, used, 8);
 
   return (
     <div className="space-y-10">
       <JsonLd data={[organizationSchema(settings), websiteSchema(settings)]} />
-      <h1 className="sr-only">{settings.site_name} – ताज़ा हिंदी खबरें</h1>
+      <h1 className="sr-only">{settings.site_name} – ताज़ा हिंदी खबरें, ब्रेकिंग न्यूज़</h1>
+
+      {breakingList.length > 0 && <BreakingBlock articles={breakingList} />}
+
       {/* Lead + secondary */}
-      <section aria-label="मुख्य खबरें" className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <section aria-labelledby="top-h" className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <h2 id="top-h" className="sr-only">प्रमुख खबरें</h2>
         <div className="space-y-5">
           <div className="-mx-4 sm:mx-0">
-            <OverlayCard article={lead} priority large />
+            {/* The LCP image: preloaded with high priority, every other image lazy-loads. */}
+            <OverlayCard article={lead} preload large as="h3" />
           </div>
-          {/* phones: compact list · tablet/desktop: cards */}
-          <ul className="space-y-4 sm:hidden">
+          {/* phones: compact rows · tablet/desktop: card grid (same markup) */}
+          <ul className="grid gap-4 sm:grid-cols-2 sm:gap-5 xl:grid-cols-4">
             {secondary.map((a) => (
-              <li key={a.id} className="border-b border-line pb-4 last:border-0"><ListCard article={a} /></li>
+              <li key={a.id} className="border-b border-line pb-4 last:border-0 sm:border-0 sm:pb-0">
+                <StackCard article={a} />
+              </li>
             ))}
           </ul>
-          <div className="hidden gap-5 sm:grid sm:grid-cols-2 xl:grid-cols-4">
-            {secondary.map((a) => (
-              <GridCard key={a.id} article={a} />
-            ))}
-          </div>
         </div>
 
         <aside className="rounded-lg bg-surface p-4 shadow-sm" aria-labelledby="latest-h">
@@ -120,6 +137,8 @@ export default async function HomePage() {
         </aside>
       </div>
 
+      <AllSections categories={categories} />
+
       {videos.length > 0 && (
         <section className="-mx-4 bg-[#151515] p-5 text-white sm:mx-0 sm:rounded-xl sm:p-6">
           <div className="mb-5 flex items-center justify-between">
@@ -136,7 +155,7 @@ export default async function HomePage() {
                   </span>
                 </div>
                 {v.show_name && <p className="mt-2 text-xs font-bold uppercase text-accent">{v.show_name}</p>}
-                <p className="line-clamp-2 font-semibold">{v.title}</p>
+                <h3 className="line-clamp-2 font-semibold">{v.title}</h3>
               </Link>
             ))}
           </div>
@@ -160,6 +179,65 @@ function CategoryBlock({ title, slug, color, articles }: { title: string; slug: 
         </ul>
       </div>
     </section>
+  );
+}
+
+/** Important breaking stories, text-only so it costs nothing to load. */
+function BreakingBlock({ articles }: { articles: ArticleCard[] }) {
+  return (
+    <section aria-labelledby="breaking-h" className="-mx-4 border-y-2 border-brand bg-surface px-4 py-3 sm:mx-0 sm:rounded-lg sm:border-2">
+      <h2 id="breaking-h" className="flex items-center gap-2 text-lg font-extrabold text-brand">
+        <span className="size-2.5 animate-pulse rounded-full bg-brand motion-reduce:animate-none" aria-hidden />
+        ब्रेकिंग न्यूज़
+      </h2>
+      <ul className="mt-1 grid gap-x-6 sm:grid-cols-2">
+        {articles.map((a) => (
+          <li key={a.id} className="border-b border-line last:border-0 sm:[&:nth-last-child(2):nth-child(odd)]:border-0">
+            <Link href={articlePath(a)} className="group block py-2.5">
+              <h3 className="line-clamp-2 font-bold leading-snug group-hover:text-brand">{a.title}</h3>
+              <time dateTime={a.published_at ?? undefined} className="text-xs text-muted">{formatDateTime(a.published_at)}</time>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Internal links from the homepage to every category and sub-category. */
+function AllSections({ categories }: { categories: Category[] }) {
+  const tops = categories.filter((c) => !c.parent_id);
+  if (tops.length === 0) return null;
+  return (
+    <nav aria-labelledby="sections-h" className="rounded-lg bg-surface p-5 shadow-sm">
+      <h2 id="sections-h" className="mb-4 text-xl font-extrabold">सभी सेक्शन</h2>
+      <ul className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3 lg:grid-cols-5">
+        {tops.map((c) => {
+          const subs = categories.filter((s) => s.parent_id === c.id);
+          return (
+            <li key={c.id}>
+              <h3>
+                <Link href={categoryPath(c.slug)} className="inline-flex min-h-8 items-center gap-2 font-bold hover:text-brand">
+                  <span className="h-4 w-1 rounded-full" style={{ backgroundColor: c.color }} aria-hidden />
+                  {c.name}
+                </Link>
+              </h3>
+              {subs.length > 0 && (
+                <ul className="ml-3 mt-1 space-y-1 text-sm text-muted">
+                  {subs.map((s) => (
+                    <li key={s.id}>
+                      <Link href={categoryPath({ slug: s.slug, parent: { slug: c.slug } })} className="hover:text-brand">
+                        {s.name}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
   );
 }
 

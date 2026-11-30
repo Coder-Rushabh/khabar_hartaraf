@@ -71,7 +71,7 @@ export async function Header() {
     </header>
 
       {/* Sticky category row — stays pinned to the top on every screen size */}
-      <nav className="sticky top-0 z-30 bg-brand text-white shadow-md" aria-label="मुख्य सेक्शन">
+      <nav id="site-nav" className="sticky top-0 z-30 bg-brand text-white shadow-md" aria-label="मुख्य सेक्शन">
         <ul className="no-scrollbar mx-auto flex max-w-site items-center overflow-x-auto px-1 text-[15px] font-semibold lg:px-4">
           <li className="shrink-0">
             <Link href="/" aria-label="होम" className="flex h-11 items-center px-2 hover:bg-black/15">

@@ -22,6 +22,8 @@ const nextConfig: NextConfig = {
     },
   },
   images: {
+    // AVIF first (~20–30% smaller than WebP), WebP fallback for older browsers.
+    formats: ["image/avif", "image/webp"],
     remotePatterns: [
       { protocol: "https", hostname: "*.supabase.co" },
       ...(supabaseHost ? [{ protocol: "https" as const, hostname: supabaseHost }] : []),

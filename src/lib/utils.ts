@@ -106,9 +106,13 @@ export function sectionSlug(category: CatRef) {
   return category?.parent?.slug ?? category?.slug ?? UNCATEGORIZED;
 }
 
-/** Canonical article URL: /<section>/<post-slug> */
-export function articlePath(a: { slug: string; category?: CatRef }) {
-  return `/${sectionSlug(a.category)}/${a.slug}`;
+/**
+ * Canonical article URL: /<post-slug>/<article-no>, e.g. /maharashtra-politics-update/125.
+ * The number is permanent; the slug part is cosmetic (a wrong/old slug 301s to this).
+ * Never-published drafts have no number yet and fall back to the old /<section>/<slug>.
+ */
+export function articlePath(a: { slug: string; article_no?: number | null; category?: CatRef }) {
+  return a.article_no ? `/${a.slug}/${a.article_no}` : `/${sectionSlug(a.category)}/${a.slug}`;
 }
 
 /** /politics  or  /india/uttar-pradesh */
