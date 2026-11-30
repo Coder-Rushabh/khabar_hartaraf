@@ -8,7 +8,8 @@ export default async function NewArticle() {
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-extrabold">New story</h1>
-      <ArticleForm categories={(data as Category[] | null) ?? []} role={profile.role} />
+      {/* A fresh key per visit: retrying the same submit can't create a second story. */}
+      <ArticleForm categories={(data as Category[] | null) ?? []} role={profile.role} idempotencyKey={crypto.randomUUID()} />
     </div>
   );
 }

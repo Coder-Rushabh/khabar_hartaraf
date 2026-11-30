@@ -55,6 +55,23 @@ function asCards(rows: unknown): ArticleCard[] {
   return (rows as ArticleCard[] | null) ?? [];
 }
 
+/**
+ * Attach blurred cover previews (news_image_placeholders) in one query. Runs
+ * inside each cached read, so it is cached with it. If the table doesn't exist
+ * yet, cards simply have no preview.
+ */
+async function withBlur<T extends { cover_image_url: string | null; cover_blur?: string | null }>(items: T[]): Promise<T[]> {
+  const urls = [...new Set(items.map((a) => a.cover_image_url).filter((u): u is string => !!u))];
+  const db = urls.length ? createPublicClient() : null;
+  if (!db) return items;
+  const { data, error } = await db.from("news_image_placeholders").select("url,data_url").in("url", urls);
+  if (error || !data?.length) return items;
+  const map = new Map((data as { url: string; data_url: string }[]).map((r) => [r.url, r.data_url]));
+  return items.map((a) => (a.cover_image_url && map.has(a.cover_image_url) ? { ...a, cover_blur: map.get(a.cover_image_url) } : a));
+}
+
+const cards = (rows: unknown) => withBlur(asCards(rows));
+
 export type Paged<T> = { items: T[]; total: number; page: number; pages: number };
 const paged = <T,>(items: T[], total: number, page: number, perPage: number): Paged<T> => ({
   items,
@@ -106,7 +123,7 @@ export async function getLatest(limit = 12, offset = 0): Promise<ArticleCard[]> 
   const { data } = await published(db.from("news_articles").select(CARD_FIELDS))
     .order("published_at", { ascending: false })
     .range(offset, offset + limit - 1);
-  return asCards(data);
+  return cards(data);
 }
 
 export async function getLatestPage(page = 1, perPage = 20): Promise<Paged<ArticleCard>> {
@@ -119,7 +136,7 @@ export async function getLatestPage(page = 1, perPage = 20): Promise<Paged<Artic
   const { data, count } = await published(db.from("news_articles").select(CARD_FIELDS, { count: "exact" }))
     .order("published_at", { ascending: false })
     .range(from, from + perPage - 1);
-  return paged(asCards(data), count ?? 0, page, perPage);
+  return paged(await cards(data), count ?? 0, page, perPage);
 }
 
 type Flag = "is_lead" | "is_featured" | "is_breaking" | "is_special";
@@ -134,7 +151,7 @@ export async function getFlagged(flag: Flag, limit = 6): Promise<ArticleCard[]> 
   // Homepage top stories follow the order set in Admin → Homepage.
   if (flag === "is_featured") q = q.order("featured_rank", { ascending: true, nullsFirst: false });
   const { data } = await q.order("published_at", { ascending: false }).limit(limit);
-  return asCards(data);
+  return cards(data);
 }
 
 /** Most read in the last `days` days (trending). */
@@ -149,7 +166,7 @@ export async function getMostViewed(limit = 6, days = 7): Promise<ArticleCard[]>
     .gte("published_at", since)
     .order("views", { ascending: false })
     .limit(limit);
-  const items = asCards(data);
+  const items = await cards(data);
   // Quiet week? Fall back to all-time most read so the list is never empty.
   if (items.length >= Math.min(limit, 3) || days >= 3650) return items;
   return getMostViewed(limit, 3650);
@@ -191,7 +208,7 @@ export async function getCategoryPage(slug: string, page = 1, perPage = 12): Pro
   return {
     category: category as CategoryPage["category"],
     children,
-    articles: paged(asCards(data), count ?? 0, page, perPage),
+    articles: paged(await cards(data), count ?? 0, page, perPage),
   };
 }
 
@@ -212,7 +229,7 @@ export async function getHomeSections(perSection = 5) {
         .in("category_id", ids)
         .order("published_at", { ascending: false })
         .limit(perSection);
-      return { category, articles: asCards(data) };
+      return { category, articles: await cards(data) };
     }),
   );
   return sections.filter((s) => s.articles.length > 0);
@@ -229,7 +246,7 @@ export async function getArticleBySlug(slug: string): Promise<Article | null> {
   const { data } = await published(db.from("news_articles").select(`*, ${CATEGORY_EMBED}`))
     .eq("slug", slug)
     .maybeSingle();
-  return (data as Article | null) ?? null;
+  return data ? (await withBlur([data as Article]))[0] : null;
 }
 
 /** Tags that say nothing about the story and must not drive "related". */
@@ -252,7 +269,7 @@ export async function getArticleByNumber(no: number): Promise<Article | null> {
   const { data } = await published(db.from("news_articles").select(`*, ${CATEGORY_EMBED}`))
     .eq("article_no", no)
     .maybeSingle();
-  return (data as Article | null) ?? null;
+  return data ? (await withBlur([data as Article]))[0] : null;
 }
 
 export async function getRelated(
@@ -314,7 +331,7 @@ export async function getRelated(
 
   scored.sort((a, b) => b.score - a.score || (b.r.published_at ?? "").localeCompare(a.r.published_at ?? ""));
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  return scored.slice(0, limit).map(({ r: { tags: _t, category_id: _c, ...card } }) => card);
+  return withBlur(scored.slice(0, limit).map(({ r: { tags: _t, category_id: _c, ...card } }) => card));
 }
 
 /** The story published just before this one ("Read next"). */
@@ -329,7 +346,7 @@ export async function getReadNext(publishedAt: string | null, excludeId: string)
     .neq("id", excludeId)
     .order("published_at", { ascending: false })
     .limit(1);
-  return asCards(data)[0] ?? null;
+  return (await cards(data))[0] ?? null;
 }
 
 export async function getByTag(tag: string, page = 1, perPage = 20): Promise<Paged<ArticleCard>> {
@@ -343,7 +360,7 @@ export async function getByTag(tag: string, page = 1, perPage = 20): Promise<Pag
     .contains("tags", [tag])
     .order("published_at", { ascending: false })
     .range(from, from + perPage - 1);
-  return paged(asCards(data), count ?? 0, page, perPage);
+  return paged(await cards(data), count ?? 0, page, perPage);
 }
 
 export type SearchFilters = { category?: string; range?: "day" | "week" | "month" | "year" };
@@ -353,7 +370,8 @@ export async function searchArticles(query: string, filters: SearchFilters = {},
   cacheTag(CONTENT_TAG);
   cacheLife("minutes");
   const db = createPublicClient();
-  const q = query.trim().replace(/[%_,()*]/g, " ").slice(0, 80);
+  // Strip PostgREST filter syntax (, ( ) " \ :) and LIKE wildcards before building the .or() filter.
+  const q = query.trim().replace(/[%_,()*"\\:]/g, " ").slice(0, 80);
   if (!db || !q) return [];
   let req = published(db.from("news_articles").select(CARD_FIELDS)).or(
     `title.ilike.%${q}%,excerpt.ilike.%${q}%`,
@@ -368,7 +386,7 @@ export async function searchArticles(query: string, filters: SearchFilters = {},
     req = req.gte("published_at", new Date(Date.now() - days * 86400000).toISOString());
   }
   const { data } = await req.order("published_at", { ascending: false }).limit(limit);
-  return asCards(data);
+  return cards(data);
 }
 
 /** Lightweight headline suggestions for the search box. */
@@ -377,7 +395,7 @@ export async function suggestHeadlines(query: string, limit = 6) {
   cacheTag(CONTENT_TAG);
   cacheLife("minutes");
   const db = createPublicClient();
-  const q = query.trim().replace(/[%_,()*]/g, " ").slice(0, 60);
+  const q = query.trim().replace(/[%_,()*"\\:]/g, " ").slice(0, 60);
   if (!db || q.length < 2) return [];
   const { data } = await published(db.from("news_articles").select(`title,slug,article_no,${CATEGORY_EMBED}`))
     .ilike("title", `%${q}%`)
@@ -419,7 +437,7 @@ export async function getArticlesByAuthor(authorId: string, page = 1, perPage = 
     .eq("author_id", authorId)
     .order("published_at", { ascending: false })
     .range(from, from + perPage - 1);
-  return paged(asCards(data), count ?? 0, page, perPage);
+  return paged(await cards(data), count ?? 0, page, perPage);
 }
 
 export async function getAuthors(): Promise<Author[]> {

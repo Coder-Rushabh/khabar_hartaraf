@@ -12,7 +12,8 @@
     "db:reset": "\"./node_modules/@supabase/cli-windows-x64/bin/supabase.exe\" db reset",
     "db:status": "\"./node_modules/@supabase/cli-windows-x64/bin/supabase.exe\" status",
     "desk": "node --disable-warning=ExperimentalWarning scripts/desk-worker.mts",
-    "desk:watch": "node --disable-warning=ExperimentalWarning scripts/desk-worker.mts --watch"
+    "desk:watch": "node --disable-warning=ExperimentalWarning scripts/desk-worker.mts --watch",
+    "placeholders": "node --disable-warning=ExperimentalWarning scripts/placeholders.mts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
@@ -24,21 +25,21 @@
     "@tiptap/react": "^3.35.0",
     "@tiptap/starter-kit": "^3.35.0",
     "next": "16.4.6",
-    "react": "19.3.0",
-    "react-dom": "19.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "rss-parser": "^3.13.0",
     "sanitize-html": "^2.18.2"
   },
   "devDependencies": {
-    "@tailwindcss/turbopack": "4.3.3",
+    "@tailwindcss/turbopack": "^4.3.5",
     "@types/node": "^20",
-    "@types/react": "^19",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19",
     "@types/sanitize-html": "^2.16.2",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "supabase": "^3.4.0",
-    "tailwindcss": "4.3.3",
+    "tailwindcss": "^4.3.5",
     "typescript": "^5"
   }
 }

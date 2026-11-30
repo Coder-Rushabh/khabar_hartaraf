@@ -249,7 +249,8 @@ function Toolbar({ editor }: { editor: Editor }) {
         open={picker}
         onClose={() => setPicker(false)}
         defaultAspect={null}
-        onPick={(m) => chain().setImage({ src: m.url, alt: m.alt ?? "", title: m.caption ?? undefined }).run()}
+        // width/height reserve the space on the site (no layout jump while the image loads)
+        onPick={(m) => chain().setImage({ src: m.url, alt: m.alt ?? "", title: m.caption ?? undefined, width: m.width ?? undefined, height: m.height ?? undefined }).run()}
       />
       {linkOpen && <LinkPanel editor={editor} onClose={() => setLinkOpen(false)} />}
     </div>

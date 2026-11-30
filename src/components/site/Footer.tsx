@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { getCategories, getMenu, getSettings } from "@/lib/data";
 import { SocialLinks } from "./SocialLinks";
+import { CookieSettingsButton } from "./CookieConsent";
 import { Logo } from "./Logo";
 import { TRUST_PAGES } from "@/lib/trust-pages";
 import { categoryPath } from "@/lib/utils";
@@ -9,20 +10,33 @@ import { categoryPath } from "@/lib/utils";
 export async function Footer() {
   const [settings, categories, footerMenu] = await Promise.all([getSettings(), getCategories(), getMenu("footer")]);
   return (
-    <footer className="mt-12 bg-[#151515] pb-20 text-white/80 md:pb-0">
+    <footer className="mt-12 bg-[#151515] pb-[calc(5rem+env(safe-area-inset-bottom))] text-white/80 md:pb-[env(safe-area-inset-bottom)]">
       <div className="mx-auto grid max-w-site gap-10 px-4 lg:px-6 py-12 md:grid-cols-[1.4fr_1fr_1fr]">
         <div>
           <Link href="/" aria-label={`${settings.site_name} — होम`}>
             <Logo tone="light" className="h-14" alt={settings.site_name} />
           </Link>
           {settings.about && <p className="mt-3 max-w-md text-sm leading-relaxed">{settings.about}</p>}
+          {/* Business contact details (Admin → Site settings) */}
+          {(settings.org_legal_name || settings.org_address || settings.contact_email || settings.org_phone) && (
+            <address className="mt-4 space-y-0.5 text-sm not-italic leading-relaxed">
+              {settings.org_legal_name && <p className="font-semibold text-white">{settings.org_legal_name}</p>}
+              {settings.org_address && <p>{settings.org_address}</p>}
+              {settings.contact_email && (
+                <p><a href={`mailto:${settings.contact_email}`} className="hover:text-white">{settings.contact_email}</a></p>
+              )}
+              {settings.org_phone && (
+                <p><a href={`tel:${settings.org_phone.replace(/[^\d+]/g, "")}`} className="hover:text-white">{settings.org_phone}</a></p>
+              )}
+            </address>
+          )}
           <SocialLinks settings={settings} className="mt-5 text-white" />
           {settings.whatsapp_url && (
             <a
               href={settings.whatsapp_url}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-5 inline-block rounded-full bg-[#25d366] px-5 py-2 text-sm font-bold text-white"
+              className="mt-5 inline-block rounded-full bg-[#15803d] px-5 py-2 text-sm font-bold text-white"
             >
               WhatsApp चैनल से जुड़ें
             </a>
@@ -52,6 +66,7 @@ export async function Footer() {
                 ))}
             <li><Link href="/sitemap" className="hover:text-white">साइटमैप</Link></li>
             <li><a href="/feed.xml" className="hover:text-white">RSS फ़ीड</a></li>
+            <li><CookieSettingsButton className="text-left hover:text-white" /></li>
           </ul>
         </div>
       </div>

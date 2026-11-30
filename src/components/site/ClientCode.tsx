@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+import { useConsent } from "@/lib/consent";
 
 /** Insert HTML and make any <script> tags in it actually run (innerHTML alone won't). */
 function mountHtml(target: HTMLElement, html: string) {
@@ -11,20 +12,6 @@ function mountHtml(target: HTMLElement, html: string) {
     s.text = old.text;
     old.replaceWith(s);
   });
-}
-
-/** True once the reader accepted all cookies in the consent bar. */
-function useConsent() {
-  const [ok, setOk] = useState(false);
-  useEffect(() => {
-    try {
-      if (localStorage.getItem("cookie-consent") === "all") setOk(true);
-    } catch {}
-    const on = (e: Event) => setOk((e as CustomEvent).detail === "all");
-    window.addEventListener("cookie-consent", on);
-    return () => window.removeEventListener("cookie-consent", on);
-  }, []);
-  return ok;
 }
 
 /** Ad code from Admin → Ad slots (loaded only after cookie consent). */
@@ -60,5 +47,24 @@ export function TrackingCodes({ gaId, headCode }: { gaId: string | null; headCod
       mountHtml(holder, headCode);
     }
   }, [consent, gaId, headCode]);
+  return null;
+}
+
+/**
+ * Google AdSense library — loaded only after the reader accepts cookies.
+ * (AdSense's site check uses the google-adsense-account meta tag and ads.txt,
+ * which don't need the script.)
+ */
+export function AdSenseLoader({ client }: { client: string }) {
+  const consent = useConsent();
+  useEffect(() => {
+    if (!consent || document.getElementById("adsense-src")) return;
+    const s = document.createElement("script");
+    s.id = "adsense-src";
+    s.async = true;
+    s.crossOrigin = "anonymous";
+    s.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(client)}`;
+    document.head.appendChild(s);
+  }, [consent, client]);
   return null;
 }

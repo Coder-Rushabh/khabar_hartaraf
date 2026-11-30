@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { useConsent } from "@/lib/consent";
 
 declare global {
   interface Window {
@@ -13,7 +14,9 @@ declare global {
  * Turns a social-post link that sits alone on its own line in the article body
  * into the real embed: X/Twitter, Instagram, Facebook (posts, videos, reels)
  * and Threads. Each network's script loads only when a story has one of its
- * posts. Without JavaScript the plain link stays — still readable and clickable.
+ * posts. The networks' scripts set tracking cookies, so embeds load only after
+ * the reader accepts cookies; until then (and without JavaScript) the plain link
+ * stays — still readable and clickable.
  */
 type Kind = "x" | "instagram" | "facebook" | "threads";
 
@@ -49,7 +52,9 @@ function wrap(el: HTMLElement) {
 }
 
 export function SocialEmbeds({ selector = ".article-body" }: { selector?: string }) {
+  const consent = useConsent();
   useEffect(() => {
+    if (!consent) return;
     // The story body can be split into several blocks (e.g. around "यह भी पढ़ें").
     const roots = Array.from(document.querySelectorAll(selector));
     const links = roots
@@ -115,6 +120,6 @@ export function SocialEmbeds({ selector = ".article-body" }: { selector?: string
       else loadScript("instagram-embed", "https://www.instagram.com/embed.js", () => window.instgrm?.Embeds?.process());
     }
     if (used.has("threads")) loadScript("threads-embed", "https://www.threads.net/embed.js");
-  }, [selector]);
+  }, [selector, consent]);
   return null;
 }

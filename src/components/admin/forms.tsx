@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useEffect, useRef, type ReactNode } from "react";
+import { startTransition, useActionState, useEffect, useRef, type ReactNode } from "react";
+import { dismissToast, toast } from "@/components/ui/Toaster";
 import { useFormStatus } from "react-dom";
 import type { FormState } from "@/lib/form";
 import { cn } from "@/lib/utils";
@@ -81,29 +82,92 @@ export function SubmitButton({
   );
 }
 
-/** A form that asks for confirmation before running a destructive action. */
+/**
+ * A destructive button with an undo toast instead of a "Are you sure?" dialog.
+ *
+ * Clicking hides the row at once (the nearest tr / li / [data-row]) and shows
+ * "Deleted · Undo". Nothing reaches the server until the toast runs out, is
+ * closed, or the page is left; Undo just brings the row back. If the delete
+ * fails, the row reappears with an error.
+ */
 export function ConfirmForm({
   action,
   id,
   label = "Delete",
-  message = "Are you sure you want to delete this?",
 }: {
   action: (fd: FormData) => Promise<void>;
   id: string;
   label?: string;
+  /** Old confirm-dialog text. Kept so callers compile; the undo toast replaces it. */
   message?: string;
 }) {
+  const form = useRef<HTMLFormElement>(null);
+  const pendingCommit = useRef<(() => void) | null>(null);
+
+  // Leaving the page (or this row unmounting) commits right away.
+  useEffect(() => () => pendingCommit.current?.(), []);
+
+  function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (pendingCommit.current) return;
+    const el = form.current!;
+    const row = el.closest<HTMLElement>("tr, li, [data-row]");
+    const fd = new FormData(el);
+    const past = label.toLowerCase().startsWith("remove") ? "Removed" : "Deleted";
+    if (row) row.hidden = true;
+    el.querySelector("button")?.setAttribute("disabled", "");
+
+    let settled = false;
+    const restore = () => {
+      if (row) row.hidden = false;
+      el.querySelector("button")?.removeAttribute("disabled");
+    };
+    const commit = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      dismissToast(toastId, false);
+      startTransition(async () => {
+        try {
+          await action(fd);
+        } catch (err) {
+          // redirect() after a delete is the router's job, not a failure
+          if ((err as { digest?: string })?.digest?.startsWith("NEXT_REDIRECT")) return;
+          restore();
+          toast({ message: `Couldn't ${label.toLowerCase()}. Please try again.` });
+        }
+      });
+    };
+    const undo = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      restore();
+    };
+    const cleanup = () => {
+      pendingCommit.current = null;
+      window.removeEventListener("pagehide", commit);
+    };
+
+    const toastId = toast({
+      message: row ? past : `${past} in a few seconds`,
+      action: { label: "Undo", onClick: undo },
+      onDismiss: commit,
+      duration: 5000,
+    });
+    pendingCommit.current = commit;
+    window.addEventListener("pagehide", commit);
+  }
+
   return (
-    <form
-      action={action}
-      onSubmit={(e) => {
-        if (!confirm(message)) e.preventDefault();
-      }}
-    >
+    <form ref={form} action={() => {}} onSubmit={onSubmit}>
       <input type="hidden" name="id" value={id} />
-      <SubmitButton variant="danger" className="px-3 py-1.5 text-xs">
+      <button
+        type="submit"
+        className="inline-flex items-center justify-center rounded-md bg-red-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-red-700 disabled:opacity-60"
+      >
         {label}
-      </SubmitButton>
+      </button>
     </form>
   );
 }

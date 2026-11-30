@@ -1,14 +1,16 @@
 "use server";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { updateTag } from "next/cache";
+import { refresh, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
-import sanitizeHtml from "sanitize-html";
-import { linkAttribs } from "@/lib/links";
+import { sanitizeContent } from "@/lib/links";
 import { requireAdmin, requireEditor, requireStaff } from "@/lib/auth";
 import { CONTENT_TAG } from "@/lib/data";
-import { bool, nullable, str, youtubeId, type FormState } from "@/lib/form";
+import { InvalidField, bool, email, nullable, str, text, url, youtubeId, type FormState } from "@/lib/form";
+import { clientIp, hit, peek, reset } from "@/lib/rate-limit";
 import { createClient } from "@/lib/supabase/server";
+import { createPublicClient } from "@/lib/supabase/public";
+import { ensurePlaceholder } from "@/lib/placeholder";
 import { RESERVED_SLUGS, SLUG_RE, TRUST_PAGE_SLUGS, articlePath, categoryPath, slugify } from "@/lib/utils";
 
 function refreshSite() {
@@ -42,15 +44,62 @@ async function addRedirect(supabase: SupabaseClient, from: string, to: string) {
 
 // ---------------------------------------------------------------- auth
 
+// Brute-force protection. Supabase Auth also rate-limits, but it sees every
+// sign-in as coming from this server, so per-visitor limits must live here.
+const LOGIN_WINDOW = 15 * 60_000;
+const MAX_FAILS_PER_EMAIL = 5; // then that account is locked for the rest of the window
+const MAX_FAILS_PER_IP = 20; // then that address is blocked for the rest of the window
+
+/** Write to the security log (Admin → Security) and the server log. Never blocks sign-in. */
+async function logAuthEvent(kind: "login_failed" | "login_locked" | "login_ok", email: string, ip: string) {
+  console.warn(JSON.stringify({ security: kind, email, ip, at: new Date().toISOString() }));
+  try {
+    await createPublicClient()?.rpc("news_log_auth_event", { p_kind: kind, p_email: email, p_ip: ip });
+  } catch {
+    /* logging must not break sign-in */
+  }
+}
+
 export async function signIn(_: FormState, fd: FormData): Promise<FormState> {
+  const email = str(fd, "email").toLowerCase().slice(0, 200);
+  const raw = fd.get("password");
+  const password = typeof raw === "string" ? raw.slice(0, 200) : "";
+  if (!email || !password) return { error: "Enter your email and password." };
+
+  const ip = await clientIp();
+  const ipKey = `login:ip:${ip}`;
+  const emailKey = `login:email:${email}`;
+  const byIp = peek(ipKey, MAX_FAILS_PER_IP);
+  const byEmail = peek(emailKey, MAX_FAILS_PER_EMAIL);
+  if (!byIp.ok || !byEmail.ok) {
+    await logAuthEvent("login_locked", email, ip);
+    const minutes = Math.ceil(Math.max(byIp.retryAfter, byEmail.retryAfter) / 60);
+    return { error: `Too many failed attempts. Sign-in is locked — try again in ${minutes} minute${minutes === 1 ? "" : "s"}.` };
+  }
+
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({
-    email: str(fd, "email"),
-    password: str(fd, "password"),
-  });
-  if (error) return { error: "Incorrect email or password." };
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) {
+    hit(ipKey, MAX_FAILS_PER_IP, LOGIN_WINDOW);
+    hit(emailKey, MAX_FAILS_PER_EMAIL, LOGIN_WINDOW);
+    await logAuthEvent("login_failed", email, ip);
+    return { error: "Incorrect email or password." };
+  }
+  reset(emailKey);
+  await logAuthEvent("login_ok", email, ip);
   redirect("/admin");
 }
+
+/** Run validation that throws InvalidField; return its message as a form error. */
+function validate<T>(build: () => T): T | { error: string } {
+  try {
+    return build();
+  } catch (e) {
+    if (e instanceof InvalidField) return { error: e.message };
+    throw e;
+  }
+}
+const failed = (v: unknown): v is { error: string } => typeof v === "object" && v !== null && "error" in v;
 
 export async function signOut() {
   const supabase = await createClient();
@@ -60,26 +109,7 @@ export async function signOut() {
 
 // ---------------------------------------------------------------- articles
 
-function cleanContent(html: string) {
-  return sanitizeHtml(html, {
-    allowedTags: [
-      "p", "br", "hr", "h2", "h3", "h4", "strong", "b", "em", "i", "u", "s", "a",
-      "ul", "ol", "li", "blockquote", "code", "pre", "img", "figure", "figcaption", "iframe", "div",
-    ],
-    allowedAttributes: {
-      a: ["href", "target", "rel", "data-follow"],
-      img: ["src", "alt", "title", "width", "height"],
-      iframe: ["src", "title", "allow", "allowfullscreen", "frameborder", "width", "height"],
-      div: ["data-youtube-video"],
-    },
-    allowedSchemes: ["https", "http", "mailto"],
-    allowedIframeHostnames: ["www.youtube.com", "www.youtube-nocookie.com", "youtube.com"],
-    transformTags: {
-      // Internal → DoFollow; external → NoFollow unless the editor chose DoFollow.
-      a: (tagName, attribs) => ({ tagName, attribs: linkAttribs(attribs) }),
-    },
-  });
-}
+const cleanContent = sanitizeContent;
 
 type PathRow = {
   slug: string;
@@ -94,6 +124,15 @@ export async function saveArticle(_: FormState, fd: FormData): Promise<FormState
   const id = str(fd, "id");
   const title = str(fd, "title");
   if (!title) return { error: "Headline is required." };
+  if (title.length > 300) return { error: "Headline is too long (max 300 characters)." };
+  const urls = validate(() => ({
+    cover_image_url: url(fd, "cover_image_url", "Cover image"),
+    canonical_url: url(fd, "canonical_url", "Canonical URL"),
+    og_image_url: url(fd, "og_image_url", "Social image"),
+  }));
+  if (failed(urls)) return urls;
+  const published_raw = nullable(fd, "published_at");
+  if (published_raw && Number.isNaN(new Date(published_raw).getTime())) return { error: "Publish date is not a valid date." };
 
   const s = cleanSlug(str(fd, "slug"), title);
   if ("error" in s) return s;
@@ -129,13 +168,13 @@ export async function saveArticle(_: FormState, fd: FormData): Promise<FormState
   const row = {
     title,
     slug,
-    excerpt: nullable(fd, "excerpt"),
-    content: cleanContent(str(fd, "content")),
-    cover_image_url: nullable(fd, "cover_image_url"),
-    image_caption: nullable(fd, "image_caption"),
-    image_credit: nullable(fd, "image_credit"),
+    excerpt: text(fd, "excerpt", 1000),
+    content: cleanContent(str(fd, "content").slice(0, 500_000)),
+    cover_image_url: urls.cover_image_url,
+    image_caption: text(fd, "image_caption", 500),
+    image_credit: text(fd, "image_credit", 200),
     category_id: nullable(fd, "category_id"),
-    author_name: nullable(fd, "author_name"),
+    author_name: text(fd, "author_name", 120),
     tags,
     status,
     is_lead: bool(fd, "is_lead"),
@@ -143,11 +182,14 @@ export async function saveArticle(_: FormState, fd: FormData): Promise<FormState
     is_breaking: bool(fd, "is_breaking"),
     is_special: bool(fd, "is_special"),
     is_pinned: bool(fd, "is_pinned"),
-    seo_title: nullable(fd, "seo_title"),
-    seo_description: nullable(fd, "seo_description"),
-    canonical_url: nullable(fd, "canonical_url"),
-    og_image_url: nullable(fd, "og_image_url"),
+    seo_title: text(fd, "seo_title", 200),
+    seo_description: text(fd, "seo_description", 500),
+    canonical_url: urls.canonical_url,
+    og_image_url: urls.og_image_url,
     published_at,
+    // Only when the form showed the AI box (the column exists) and an editor saved it;
+    // undefined is left out of the request, so the column is untouched otherwise.
+    ai_assisted: str(fd, "ai_assisted_field") === "1" && profile.role !== "reporter" ? bool(fd, "ai_assisted") : undefined,
   };
 
   // Remember the old public address before saving.
@@ -155,14 +197,36 @@ export async function saveArticle(_: FormState, fd: FormData): Promise<FormState
     ? ((await supabase.from("news_articles").select(PATH_FIELDS).eq("id", id).maybeSingle()).data as PathRow | null)
     : null;
 
-  const { data, error } = id
+  // New stories carry an idempotency key from the form: a retried submit (lost
+  // response on a flaky connection, double tap) opens the story already created
+  // instead of making a second copy.
+  const idemKey = !id && /^[0-9a-f-]{36}$/i.test(str(fd, "idempotency_key")) ? str(fd, "idempotency_key") : null;
+  if (idemKey) {
+    const { data: existing } = await supabase.from("news_articles").select("id").eq("idempotency_key", idemKey).maybeSingle();
+    if (existing) redirect(`/admin/articles/${existing.id}?saved=1`);
+  }
+
+  const insertRow = { ...row, author_id: user.id, author_name: row.author_name ?? profile.full_name };
+  let { data, error } = id
     ? await supabase.from("news_articles").update(row).eq("id", id).select(PATH_FIELDS).single()
     : await supabase
         .from("news_articles")
-        .insert({ ...row, author_id: user.id, author_name: row.author_name ?? profile.full_name })
+        .insert({ ...insertRow, ...(idemKey ? { idempotency_key: idemKey } : {}) })
         .select(`id,${PATH_FIELDS}`)
         .single();
+  // Migration 20261203000000_ux.sql not run yet: save without the key.
+  if (error && idemKey && /idempotency_key/.test(error.message)) {
+    ({ data, error } = await supabase.from("news_articles").insert(insertRow).select(`id,${PATH_FIELDS}`).single());
+  }
+  // Two copies of the same submit raced: the unique key let one through, open that one.
+  if (error?.code === "23505" && idemKey) {
+    const { data: first } = await supabase.from("news_articles").select("id").eq("idempotency_key", idemKey).maybeSingle();
+    if (first) redirect(`/admin/articles/${first.id}?saved=1`);
+  }
   if (error) return { error: friendly(error) };
+
+  // Blurred preview of the cover for readers on slow connections (skipped if it already exists).
+  await ensurePlaceholder(supabase, row.cover_image_url);
 
   // Only one lead story at a time.
   if (row.is_lead) {
@@ -190,6 +254,12 @@ export async function saveArticle(_: FormState, fd: FormData): Promise<FormState
     unpublished: "Story unpublished — it is no longer visible on the site ✓",
   };
   return { ok: true, message: label[status] + note };
+}
+
+/** Blurred preview for a freshly uploaded library image (called by the media uploader). */
+export async function registerPlaceholder(imageUrl: string) {
+  const { supabase } = await requireStaff();
+  await ensurePlaceholder(supabase, imageUrl, 8000);
 }
 
 export async function deleteArticle(fd: FormData) {
@@ -228,8 +298,8 @@ export async function saveCategory(_: FormState, fd: FormData): Promise<FormStat
     name,
     slug,
     parent_id,
-    description: nullable(fd, "description"),
-    color: str(fd, "color") || "#D7141A",
+    description: text(fd, "description", 1000),
+    color: /^#[0-9a-f]{3,8}$/i.test(str(fd, "color")) ? str(fd, "color") : "#D7141A",
     sort_order: Number(str(fd, "sort_order")) || 0,
     show_in_nav: bool(fd, "show_in_nav"),
     show_on_home: bool(fd, "show_on_home"),
@@ -312,18 +382,31 @@ export async function deleteVideo(fd: FormData) {
 
 export async function saveSettings(_: FormState, fd: FormData): Promise<FormState> {
   const { supabase } = await requireAdmin();
-  const keys = [
-    "tagline", "about", "contact_email", "facebook_url", "instagram_url",
-    "twitter_url", "youtube_url", "whatsapp_url", "telegram_url",
-    "org_legal_name", "org_address", "org_phone", "org_founded", "grievance_officer", "grievance_email",
-    "registration_details", "robots_extra", "ga_measurement_id", "head_code",
+  const textKeys = [
+    "tagline", "about", "org_legal_name", "org_address", "org_phone", "org_founded",
+    "grievance_officer", "registration_details", "robots_extra",
   ] as const;
+  const urlKeys = ["facebook_url", "instagram_url", "twitter_url", "youtube_url", "whatsapp_url", "telegram_url"] as const;
+  const checked = validate(() => ({
+    ...Object.fromEntries(urlKeys.map((k) => [k, url(fd, k, k.replace("_url", "").replace(/^./, (c) => c.toUpperCase()) + " link")])),
+    contact_email: email(fd, "contact_email", "Contact email"),
+    grievance_email: email(fd, "grievance_email", "Grievance email"),
+  }));
+  if (failed(checked)) return checked;
+  const ga = str(fd, "ga_measurement_id");
+  if (ga && !/^G-[A-Z0-9]{4,20}$/i.test(ga)) return { error: "Google Analytics ID should look like G-XXXXXXXXXX." };
+  const headCode = str(fd, "head_code");
+  if (headCode.length > 20_000) return { error: "Custom head code is too long (max 20,000 characters)." };
+
   const row: Record<string, string | boolean | null> = {
-    site_name: str(fd, "site_name") || "खबर हरतरफ",
+    site_name: str(fd, "site_name").slice(0, 120) || "खबर हरतरफ",
     show_breaking: bool(fd, "show_breaking"),
     robots_block_all: bool(fd, "robots_block_all"),
+    ...checked,
+    ga_measurement_id: ga || null,
+    head_code: headCode || null,
   };
-  for (const k of keys) row[k] = nullable(fd, k);
+  for (const k of textKeys) row[k] = text(fd, k, 5000);
   const { error } = await supabase.from("news_site_settings").update(row).eq("id", 1);
   if (error) return { error: error.message };
   refreshSite();
@@ -337,7 +420,7 @@ export async function setUserRole(fd: FormData) {
   const id = str(fd, "id");
   const role = str(fd, "role");
   if (id === user.id || !["admin", "editor", "reporter"].includes(role)) return;
-  await supabase.from("news_profiles").update({ role }).eq("id", id);
+  await supabase.from("news_profiles").update({ role }).eq("id", id); // last-admin guard + audit log run in the database
 }
 
 /** Grants news access to an existing login (shared Supabase project) by email. */
@@ -361,21 +444,23 @@ export async function removeStaff(fd: FormData) {
   const { supabase, user } = await requireAdmin();
   const id = str(fd, "id");
   if (id === user.id) return;
-  await supabase.from("news_profiles").delete().eq("id", id);
+  await supabase.from("news_profiles").delete().eq("id", id); // last-admin guard + audit log run in the database
 }
 
 /** Public author profile → /author/<slug>. */
 export async function saveAuthorProfile(_: FormState, fd: FormData): Promise<FormState> {
   const { supabase } = await requireAdmin();
   const id = str(fd, "id");
-  const full_name = str(fd, "full_name");
+  const full_name = str(fd, "full_name").slice(0, 120);
   if (!full_name) return { error: "Display name is required." };
   const s = cleanSlug(str(fd, "slug"), full_name);
   if ("error" in s) return s;
+  const avatar = validate(() => url(fd, "avatar_url", "Photo link"));
+  if (failed(avatar)) return avatar;
   const { data: before } = await supabase.from("news_profiles").select("slug").eq("id", id).maybeSingle();
   const { error } = await supabase
     .from("news_profiles")
-    .update({ full_name, slug: s.slug, bio: nullable(fd, "bio"), avatar_url: nullable(fd, "avatar_url") })
+    .update({ full_name, slug: s.slug, bio: text(fd, "bio", 2000), avatar_url: avatar })
     .eq("id", id);
   if (error) return { error: friendly(error) };
   if (before?.slug && before.slug !== s.slug) await addRedirect(supabase, `/author/${before.slug}`, `/author/${s.slug}`);
@@ -522,23 +607,18 @@ export async function renameTag(_: FormState, fd: FormData): Promise<FormState> 
   const to = slugify(str(fd, "to"), 40);
   if (!to) return { error: "Enter the new tag name in English letters." };
   if (to === from) return { error: "That is the same tag." };
-  const { data } = await supabase.from("news_articles").select("id,tags").contains("tags", [from]);
-  for (const a of (data as { id: string; tags: string[] }[] | null) ?? []) {
-    const tags = Array.from(new Set(a.tags.map((t) => (t === from ? to : t))));
-    await supabase.from("news_articles").update({ tags }).eq("id", a.id);
-  }
+  // One set-based UPDATE in the database instead of one request per story.
+  const { data: changed, error } = await supabase.rpc("news_rename_tag", { p_from: from, p_to: to });
+  if (error) return { error: error.message };
   await addRedirect(supabase, `/topic/${from}`, `/topic/${to}`);
   refreshSite();
-  return { ok: true, message: `#${from} → #${to} on ${data?.length ?? 0} stories ✓ (old topic page redirects)` };
+  return { ok: true, message: `#${from} → #${to} on ${changed ?? 0} stories ✓ (old topic page redirects)` };
 }
 
 export async function deleteTag(fd: FormData) {
   const { supabase } = await requireEditor();
   const tag = str(fd, "id"); // ConfirmForm sends the tag as "id"
-  const { data } = await supabase.from("news_articles").select("id,tags").contains("tags", [tag]);
-  for (const a of (data as { id: string; tags: string[] }[] | null) ?? []) {
-    await supabase.from("news_articles").update({ tags: a.tags.filter((t) => t !== tag) }).eq("id", a.id);
-  }
+  await supabase.rpc("news_delete_tag", { p_tag: tag });
   refreshSite();
 }
 
@@ -585,11 +665,11 @@ export async function deletePage(fd: FormData) {
 export async function saveMenuItem(_: FormState, fd: FormData): Promise<FormState> {
   const { supabase } = await requireEditor();
   const id = str(fd, "id");
-  const label = str(fd, "label");
-  const url = str(fd, "url");
-  if (!label || !url) return { error: "Label and link are required." };
-  if (!url.startsWith("/") && !/^https?:\/\//.test(url)) return { error: "Links must start with / (this site) or https://" };
-  const row = { menu: str(fd, "menu") === "footer" ? "footer" : "header", label, url, new_tab: bool(fd, "new_tab") };
+  const label = str(fd, "label").slice(0, 80);
+  const link = validate(() => url(fd, "url", "Link", { allowPath: true }));
+  if (failed(link)) return { error: "Links must start with / (this site) or https://" };
+  if (!label || !link) return { error: "Label and link are required." };
+  const row = { menu: str(fd, "menu") === "footer" ? "footer" : "header", label, url: link, new_tab: bool(fd, "new_tab") };
   const { error } = id
     ? await supabase.from("news_menu_items").update(row).eq("id", id)
     : await supabase.from("news_menu_items").insert({ ...row, sort_order: 1000 });
@@ -669,4 +749,13 @@ export async function markMessage(fd: FormData) {
 export async function deleteMessage(fd: FormData) {
   const { supabase } = await requireAdmin();
   await supabase.from("news_contact_messages").delete().eq("id", str(fd, "id"));
+}
+
+/** Data deletion request: erase every message one person sent (ConfirmForm sends the address as "id"). */
+export async function deleteMessagesFrom(fd: FormData) {
+  const { supabase } = await requireAdmin();
+  const address = str(fd, "id").toLowerCase();
+  if (!address.includes("@")) return;
+  await supabase.from("news_contact_messages").delete().ilike("email", address.replace(/[\\%_]/g, "\\$&")); // exact match, any case
+  refresh();
 }

@@ -10,7 +10,57 @@ const supabaseHost = (() => {
   }
 })();
 
+const isProd = process.env.NODE_ENV === "production";
+
+// Applied to every response. The public site's script sources can't be pinned
+// (ad networks, Google Analytics and custom head code are pasted in by admins),
+// so its CSP locks down framing, plugins, <base> and form targets instead.
+const securityHeaders = [
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "X-Frame-Options", value: "SAMEORIGIN" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()" },
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
+  {
+    key: "Content-Security-Policy",
+    value: ["frame-ancestors 'self'", "base-uri 'self'", "object-src 'none'", "form-action 'self'", ...(isProd ? ["upgrade-insecure-requests"] : [])].join("; "),
+  },
+  ...(isProd ? [{ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" }] : []),
+];
+
+// The admin panel runs only our own code: no third-party scripts, never framed, never indexed.
+const adminHeaders = [
+  {
+    key: "Content-Security-Policy",
+    value: [
+      "default-src 'self'",
+      `script-src 'self' 'unsafe-inline'${isProd ? "" : " 'unsafe-eval'"}`,
+      "style-src 'self' 'unsafe-inline'",
+      `img-src 'self' data: blob: https:${isProd ? "" : " http://127.0.0.1:* http://localhost:*"}`,
+      "font-src 'self' data:",
+      `connect-src 'self' https: ${isProd ? "" : "http://127.0.0.1:* http://localhost:* ws:"}`.trim(),
+      "frame-src https://www.youtube.com https://www.youtube-nocookie.com",
+      "frame-ancestors 'none'",
+      "base-uri 'self'",
+      "object-src 'none'",
+      "form-action 'self'",
+    ].join("; "),
+  },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "X-Robots-Tag", value: "noindex, nofollow" },
+];
+
 const nextConfig: NextConfig = {
+  poweredByHeader: false, // don't advertise the framework
+  productionBrowserSourceMaps: false, // never ship source maps to visitors
+  async headers() {
+    // Later entries override earlier ones for the same header key.
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      { source: "/admin", headers: adminHeaders },
+      { source: "/admin/:path*", headers: adminHeaders },
+    ];
+  },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

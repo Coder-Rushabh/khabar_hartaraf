@@ -6,9 +6,9 @@ import type { Role } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 type Item = { href: string; label: string; exact?: boolean; min: Role };
-const RANK: Record<Role, number> = { reporter: 0, editor: 1, admin: 2 };
+export const RANK: Record<Role, number> = { reporter: 0, editor: 1, admin: 2 };
 
-const GROUPS: { title: string; items: Item[] }[] = [
+export const GROUPS: { title: string; items: Item[] }[] = [
   {
     title: "Content",
     items: [
@@ -38,6 +38,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
       { href: "/admin/ads", label: "Ad slots", min: "admin" },
       { href: "/admin/settings", label: "Site settings", min: "admin" },
       { href: "/admin/users", label: "Team & authors", min: "admin" },
+      { href: "/admin/security", label: "Security log", min: "admin" },
     ],
   },
 ];

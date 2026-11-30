@@ -5,8 +5,12 @@ import { articlePath, canOptimize, cn, formatDate } from "@/lib/utils";
 
 /**
  * Card image. `sizes` must describe the real rendered width at each breakpoint
- * so phones get a sharp image without downloading a desktop-sized one.
- * `preload` only for the single above-the-fold image (LCP) on a page.
+ * so phones get a sharp image without downloading a desktop-sized one
+ * (next/image builds the srcset, serves AVIF/WebP and lazy-loads off-screen
+ * images). `preload` only for the single above-the-fold image (LCP) on a page.
+ *
+ * While the image loads, its blurred 16px preview (cover_blur) fills the box.
+ * data-vt-cover lets CoverMorph turn the tapped image into the story's cover.
  */
 export function Cover({
   article,
@@ -20,13 +24,15 @@ export function Cover({
   className?: string;
 }) {
   return (
-    <div className={cn("relative overflow-hidden bg-line", className)}>
+    <div data-vt-cover className={cn("relative overflow-hidden bg-line", className)}>
       {article.cover_image_url ? (
         <Image
           src={article.cover_image_url}
           alt={article.title}
           fill
           sizes={sizes}
+          placeholder={article.cover_blur ? "blur" : "empty"}
+          blurDataURL={article.cover_blur ?? undefined}
           // Next 16: for the LCP image use eager + high priority (not `preload`).
           loading={preload ? "eager" : undefined}
           fetchPriority={preload ? "high" : undefined}
@@ -201,7 +207,7 @@ export function SectionHeader({ title, href, color }: { title: string; href?: st
         {title}
       </h2>
       {href && (
-        <Link href={href} className="text-sm font-semibold text-brand hover:underline">
+        <Link href={href} className="hit-slop text-sm font-semibold text-brand hover:underline">
           और देखें →
         </Link>
       )}

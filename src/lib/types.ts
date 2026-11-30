@@ -47,6 +47,8 @@ export type ArticleCard = {
   article_no: number | null;
   excerpt: string | null;
   cover_image_url: string | null;
+  /** Tiny blurred preview (data: URL) shown while the cover loads; absent until generated. */
+  cover_blur?: string | null;
   published_at: string | null;
   views: number;
   category: CategoryRef | null;
@@ -54,6 +56,8 @@ export type ArticleCard = {
 
 export type Article = ArticleCard & {
   content: string;
+  /** Written with AI by the News Desk (labelled on the site; missing until the compliance migration has run). */
+  ai_assisted?: boolean;
   image_credit: string | null;
   image_caption: string | null;
   category_id: string | null;
@@ -114,6 +118,8 @@ export type SiteSettings = {
 
 export type ContactMessage = {
   id: string; name: string; email: string; phone: string | null; topic: string; message: string; is_read: boolean; created_at: string;
+  /** When the sender accepted the privacy policy and terms (null before the compliance migration). */
+  consent_at?: string | null;
 };
 
 export type ArticleNote = { id: string; kind: "update" | "correction"; body: string; created_at: string };

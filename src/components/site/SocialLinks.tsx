@@ -17,7 +17,7 @@ export function SocialLinks({ settings, className }: { settings: SiteSettings; c
     <ul className={cn("flex items-center gap-3", className)}>
       {links.map(({ href, label, Icon }) => (
         <li key={label}>
-          <a href={href!} target="_blank" rel="noopener noreferrer" aria-label={label} className="opacity-85 transition hover:opacity-100">
+          <a href={href!} target="_blank" rel="noopener noreferrer" aria-label={label} className="hit-slop block opacity-85 transition [--slop:6px] hover:opacity-100">
             <Icon />
           </a>
         </li>

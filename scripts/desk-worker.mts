@@ -329,15 +329,14 @@ function toSlug(s: string, max = 80) {
 
 async function uniqueSlug(supabase: SupabaseClient, wanted: string) {
   const base = toSlug(wanted) || `news-${Date.now().toString(36)}`;
-  for (let n = 1; n < 30; n++) {
-    const slug = n === 1 ? base : `${base}-${n}`;
-    const [{ data: a }, { data: c }] = await Promise.all([
-      supabase.from("news_articles").select("id").eq("slug", slug).maybeSingle(),
-      supabase.from("news_categories").select("id").eq("slug", slug).maybeSingle(),
-    ]);
-    if (!a && !c) return slug;
-  }
-  return `${base}-${Date.now().toString(36)}`;
+  // Check all candidates in one round-trip per table instead of probing one by one.
+  const candidates = Array.from({ length: 29 }, (_, i) => (i === 0 ? base : `${base}-${i + 1}`));
+  const [{ data: a }, { data: c }] = await Promise.all([
+    supabase.from("news_articles").select("slug").in("slug", candidates),
+    supabase.from("news_categories").select("slug").in("slug", candidates),
+  ]);
+  const taken = new Set([...(a ?? []), ...(c ?? [])].map((r: { slug: string }) => r.slug));
+  return candidates.find((s) => !taken.has(s)) ?? `${base}-${Date.now().toString(36)}`;
 }
 
 const clip = (s: string | undefined, n: number) => (s ?? "").trim().slice(0, n) || null;

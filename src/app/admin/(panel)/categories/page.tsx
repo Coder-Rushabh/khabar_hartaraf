@@ -34,7 +34,7 @@ export default async function CategoriesPage() {
         {ordered.map((c) => {
           const parent = c.parent_id ? categories.find((p) => p.id === c.parent_id) : null;
           return (
-            <div key={c.id} className={c.parent_id ? "ml-6 rounded-lg border border-line bg-surface p-4" : "rounded-lg border border-line bg-surface p-4"}>
+            <div key={c.id} data-row className={c.parent_id ? "ml-6 rounded-lg border border-line bg-surface p-4" : "rounded-lg border border-line bg-surface p-4"}>
               <p className="mb-2 text-xs text-muted">
                 URL: <code>{categoryPath({ slug: c.slug, parent: parent ? { slug: parent.slug } : null })}</code>
               </p>

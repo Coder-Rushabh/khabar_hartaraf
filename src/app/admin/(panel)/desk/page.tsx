@@ -6,7 +6,7 @@ import { clearRejected, fetchFeeds, reviewItems, startDeskWorker } from "../../d
 import type { FeedItem, FeedItemStatus } from "@/lib/types";
 import { adminDate } from "@/lib/utils";
 import { OverlapBadge } from "@/components/admin/OverlapBadge";
-import { AutoRefresh, SelectAll } from "./DeskClient";
+import { AutoRefresh, OptimisticRow, ReviewForm, SelectAll } from "./DeskClient";
 
 export const metadata = { title: "News Desk" };
 
@@ -139,7 +139,7 @@ export default async function DeskPage(props: PageProps<"/admin/desk">) {
         ))}
       </nav>
 
-      <form id="desk-items" action={reviewItems} className="space-y-3">
+      <ReviewForm id="desk-items" action={reviewItems} className="space-y-3">
         {items.length > 0 && (
           <div className="sticky top-0 z-10 flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface/95 px-4 py-3 backdrop-blur">
             <SelectAll formId="desk-items" />
@@ -154,7 +154,9 @@ export default async function DeskPage(props: PageProps<"/admin/desk">) {
 
         <ul className="space-y-3">
           {items.map((item) => (
-            <ItemRow key={item.id} item={item} />
+            <OptimisticRow key={item.id} id={item.id}>
+              <ItemRow item={item} />
+            </OptimisticRow>
           ))}
           {items.length === 0 && (
             <li className="rounded-lg bg-surface p-8 text-center text-muted">
@@ -166,7 +168,7 @@ export default async function DeskPage(props: PageProps<"/admin/desk">) {
             </li>
           )}
         </ul>
-      </form>
+      </ReviewForm>
 
       {tab.key === "rejected" && count.rejected > 0 && (
         <form action={clearRejected}>

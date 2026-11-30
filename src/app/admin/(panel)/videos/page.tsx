@@ -26,7 +26,7 @@ export default async function VideosAdmin() {
 
       <section className="grid gap-4 xl:grid-cols-2">
         {videos.map((v) => (
-          <div key={v.id} className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:flex-row">
+          <div key={v.id} data-row className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 sm:flex-row">
             <div className="relative aspect-video w-full shrink-0 overflow-hidden rounded sm:w-44">
               <Image src={`https://i.ytimg.com/vi/${v.youtube_id}/mqdefault.jpg`} alt="" fill sizes="176px" className="object-cover" />
             </div>

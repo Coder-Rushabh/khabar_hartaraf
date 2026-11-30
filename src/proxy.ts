@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { getSupabaseEnv } from "@/lib/supabase/env";
+import { AUTH_COOKIE_OPTIONS, capCookie, getSupabaseEnv } from "@/lib/supabase/env";
 
 // ---------------------------------------------------------------------------
 // Redirects managed in Admin → Redirects (exact 301 / 302 codes).
@@ -40,6 +40,17 @@ async function getRules(url: string, key: string) {
  *    login page. Real authorization happens in the admin layout, actions and RLS.
  */
 export async function proxy(request: NextRequest) {
+  // Enforce HTTPS in production when the hosting proxy reports a plain-HTTP request
+  // (HSTS in next.config.ts then keeps browsers on HTTPS).
+  if (process.env.NODE_ENV === "production" && request.headers.get("x-forwarded-proto") === "http") {
+    // The public host as the hosting proxy saw it (nextUrl may hold the internal bind address).
+    const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "").split(",")[0].trim();
+    if (host && !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host)) {
+      const { pathname, search } = request.nextUrl;
+      return NextResponse.redirect(`https://${host.replace(/:\d+$/, "")}${pathname}${search}`, 308);
+    }
+  }
+
   const env = getSupabaseEnv();
   if (!env) return NextResponse.next();
   const { pathname } = request.nextUrl;
@@ -55,6 +66,7 @@ export async function proxy(request: NextRequest) {
   const isLogin = pathname.startsWith("/admin/login");
   let response = NextResponse.next({ request });
   const supabase = createServerClient(env.url, env.key, {
+    cookieOptions: AUTH_COOKIE_OPTIONS,
     cookies: {
       getAll() {
         return request.cookies.getAll();
@@ -62,7 +74,7 @@ export async function proxy(request: NextRequest) {
       setAll(cookiesToSet, headers) {
         cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
         response = NextResponse.next({ request });
-        cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+        cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, capCookie(options)));
         Object.entries(headers ?? {}).forEach(([k, v]) => response.headers.set(k, v));
       },
     },

@@ -264,6 +264,13 @@ async function ArticleView({ article, path }: { article: Article; path: string }
           <ShareBar title={article.title} path={path} />
         </div>
 
+        {article.ai_assisted && (
+          <p className="mt-4 rounded-md border border-line bg-page p-3 text-sm" role="note">
+            <b>AI की मदद से तैयार:</b> यह खबर AI टूल की मदद से लिखी गई है और प्रकाशन से पहले हमारे संपादक ने इसकी जाँच की है।{" "}
+            <Link href="/fact-checking-policy" className="font-semibold text-brand underline">हमारी AI नीति</Link>
+          </p>
+        )}
+
         {updates.length > 0 && (
           <div className="mt-4 rounded-md border-l-4 border-accent bg-accent/10 p-3 text-sm" role="note">
             {updates.map((n) => (
@@ -275,14 +282,17 @@ async function ArticleView({ article, path }: { article: Article; path: string }
         )}
 
         {article.cover_image_url && (
-          <figure className="-mx-4 mt-5 sm:mx-0">
-            <div className="relative aspect-video overflow-hidden bg-line sm:rounded-lg">
+          <figure key={article.id} className="-mx-4 mt-5 sm:mx-0">
+            {/* "article-hero": the card image tapped on the previous page morphs into this one */}
+            <div data-vt-hero style={{ viewTransitionName: "article-hero" }} className="relative aspect-video overflow-hidden bg-line sm:rounded-lg">
               <Image
                 src={article.cover_image_url}
                 alt={article.image_caption || article.title}
                 fill
                 loading="eager"
                 fetchPriority="high"
+                placeholder={article.cover_blur ? "blur" : "empty"}
+                blurDataURL={article.cover_blur ?? undefined}
                 unoptimized={!canOptimize(article.cover_image_url)}
                 sizes="(min-width: 1024px) 860px, 100vw"
                 className="object-cover"
@@ -353,7 +363,7 @@ async function ArticleView({ article, path }: { article: Article; path: string }
         )}
 
         {settings.whatsapp_url && (
-          <a href={settings.whatsapp_url} target="_blank" rel="noopener noreferrer" className="mt-8 block rounded-lg bg-[#25d366]/10 p-4 text-center font-bold text-[#128c4a] dark:text-[#4ade80]">
+          <a href={settings.whatsapp_url} target="_blank" rel="noopener noreferrer" className="mt-8 block rounded-lg bg-[#25d366]/10 p-4 text-center font-bold text-[#15803d] dark:text-[#4ade80]">
             ऐसी ही ताज़ा खबरों के लिए हमारा WhatsApp चैनल फ़ॉलो करें →
           </a>
         )}

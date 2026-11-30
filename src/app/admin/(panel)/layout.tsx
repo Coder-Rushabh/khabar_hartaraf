@@ -3,13 +3,21 @@ import { Suspense } from "react";
 import { requireStaff } from "@/lib/auth";
 import { signOut } from "../actions";
 import { AdminNav } from "./AdminNav";
+import { AdminCommands } from "./AdminCommands";
+import { NavProgress } from "@/components/ui/NavProgress";
+import { Toaster } from "@/components/ui/Toaster";
 import { Logo } from "@/components/site/Logo";
+import { AdminSkeleton } from "@/components/ui/Skeleton";
 
 export default function PanelLayout({ children }: LayoutProps<"/admin">) {
   return (
-    <Suspense fallback={<PanelSkeleton />}>
-      <Shell>{children}</Shell>
-    </Suspense>
+    <>
+      <NavProgress color="var(--brand)" />
+      <Suspense fallback={<PanelSkeleton />}>
+        <Shell>{children}</Shell>
+      </Suspense>
+      <Toaster />
+    </>
   );
 }
 
@@ -31,9 +39,12 @@ async function Shell({ children }: { children: React.ReactNode }) {
 
       <div className="min-w-0">
         <header className="flex items-center justify-between gap-3 border-b border-line bg-surface px-5 py-3">
-          <Link href="/" target="_blank" className="text-sm font-semibold text-brand hover:underline">
-            View website ↗
-          </Link>
+          <div className="flex items-center gap-4">
+            <AdminCommands role={profile.role} />
+            <Link href="/" target="_blank" className="hidden text-sm font-semibold text-brand hover:underline sm:inline">
+              View website ↗
+            </Link>
+          </div>
           <div className="flex items-center gap-3 text-sm">
             <span className="hidden text-right sm:block">
               <span className="block font-semibold">{profile.full_name ?? profile.email}</span>
@@ -50,10 +61,22 @@ async function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** The panel's own shape (sidebar, top bar, table) instead of a spinner. */
 function PanelSkeleton() {
   return (
-    <div className="grid min-h-dvh place-items-center text-muted">
-      <span className="animate-pulse">Loading…</span>
+    <div className="md:grid md:min-h-dvh md:grid-cols-[230px_minmax(0,1fr)]">
+      <aside className="hidden space-y-2 bg-[#151515] p-5 md:block">
+        <div className="mb-6 h-9 w-32 rounded-md bg-white/10" />
+        {Array.from({ length: 10 }, (_, i) => (
+          <div key={i} className="h-7 rounded-md bg-white/5" />
+        ))}
+      </aside>
+      <div>
+        <div className="h-[61px] border-b border-line bg-surface" />
+        <div className="p-5 lg:p-8">
+          <AdminSkeleton />
+        </div>
+      </div>
     </div>
   );
 }

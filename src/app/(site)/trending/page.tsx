@@ -5,7 +5,7 @@ import { PageTitle } from "@/components/site/StoryList";
 
 export const metadata: Metadata = {
   title: "ट्रेंडिंग खबरें",
-  description: "इस हफ़्ते सबसे ज़्यादा पढ़ी गई खबरें।",
+  description: "हाल में सबसे ज़्यादा पढ़ी गई खबरें।",
   alternates: { canonical: "/trending" },
 };
 
@@ -13,7 +13,7 @@ export default async function TrendingPage() {
   const items = await getMostViewed(30, 7);
   return (
     <div className="mx-auto max-w-4xl">
-      <PageTitle title="ट्रेंडिंग" subtitle="इस हफ़्ते सबसे ज़्यादा पढ़ी गई खबरें" />
+      <PageTitle title="ट्रेंडिंग" subtitle="हाल में सबसे ज़्यादा पढ़ी गई खबरें" />
       {items.length === 0 ? (
         <p className="rounded-lg bg-surface p-8 text-center text-muted">अभी कोई खबर नहीं है।</p>
       ) : (

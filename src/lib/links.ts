@@ -1,5 +1,6 @@
 import sanitizeHtml from "sanitize-html";
 import { isInternalHref, normalizeHref } from "./link-policy";
+import { canOptimize } from "./utils";
 
 /**
  * Link SEO policy for article / page HTML.
@@ -30,13 +31,67 @@ export function linkAttribs(attribs: Record<string, string>): Record<string, str
   };
 }
 
-/** Re-apply the link policy to already-sanitized HTML (render time). */
-export function applyLinkPolicy(html: string) {
-  if (!html || !html.includes("<a")) return html;
+/** The only HTML story and page bodies may contain. */
+const CONTENT_POLICY: sanitizeHtml.IOptions = {
+  allowedTags: [
+    "p", "br", "hr", "h2", "h3", "h4", "strong", "b", "em", "i", "u", "s", "a",
+    "ul", "ol", "li", "blockquote", "code", "pre", "img", "figure", "figcaption", "iframe", "div",
+  ],
+  allowedAttributes: {
+    a: ["href", "target", "rel", "data-follow"],
+    img: ["src", "srcset", "sizes", "alt", "title", "width", "height", "loading", "decoding"],
+    iframe: ["src", "title", "allow", "allowfullscreen", "frameborder", "width", "height", "loading"],
+    div: ["data-youtube-video"],
+  },
+  allowedSchemes: ["https", "http", "mailto", "tel"],
+  allowedSchemesByTag: { img: ["https", "http"], iframe: ["https"] },
+  allowedIframeHostnames: ["www.youtube.com", "www.youtube-nocookie.com", "youtube.com"],
+  allowProtocolRelative: false,
+};
+
+/** Sanitize editor HTML on save: allowlisted tags only, link policy applied. */
+export function sanitizeContent(html: string) {
   return sanitizeHtml(html, {
-    allowedTags: false,
-    allowedAttributes: false,
-    allowVulnerableTags: true, // input was sanitized on save; this pass only rewrites <a>
-    transformTags: { a: (tagName, attribs) => ({ tagName, attribs: linkAttribs(attribs) }) },
+    ...CONTENT_POLICY,
+    transformTags: {
+      // Internal → DoFollow; external → NoFollow unless the editor chose DoFollow.
+      a: (tagName, attribs) => ({ tagName, attribs: linkAttribs(attribs) }),
+    },
+  });
+}
+
+// Must be widths from next/image's default deviceSizes, or the optimizer rejects them.
+const BODY_WIDTHS = [640, 750, 828, 1080, 1200, 1920];
+
+/**
+ * In-body images from our own storage go through the Next image optimizer, like
+ * covers: AVIF/WebP, and a srcset so a phone downloads a phone-sized file. The
+ * article column is at most ~860px wide.
+ */
+function responsiveImg(src: string | undefined): Record<string, string> {
+  if (!src || !canOptimize(src)) return {};
+  const at = (w: number) => `/_next/image?url=${encodeURIComponent(src)}&w=${w}&q=75`;
+  return {
+    src: at(1080),
+    srcset: BODY_WIDTHS.map((w) => `${at(w)} ${w}w`).join(", "),
+    sizes: "(min-width: 1024px) 860px, 100vw",
+  };
+}
+
+/**
+ * Render-time pass over stored HTML. Sanitizes again with the same allowlist
+ * (so content written straight through the API, or restored from an old
+ * revision, can't carry scripts), re-applies the link policy, and makes
+ * in-body images and embeds lazy-load so they don't compete with the cover.
+ */
+export function applyLinkPolicy(html: string) {
+  if (!html) return html;
+  return sanitizeHtml(html, {
+    ...CONTENT_POLICY,
+    transformTags: {
+      a: (tagName, attribs) => ({ tagName, attribs: linkAttribs(attribs) }),
+      img: (tagName, attribs) => ({ tagName, attribs: { ...attribs, ...responsiveImg(attribs.src), loading: "lazy", decoding: "async" } }),
+      iframe: (tagName, attribs) => ({ tagName, attribs: { ...attribs, loading: "lazy" } }),
+    },
   });
 }

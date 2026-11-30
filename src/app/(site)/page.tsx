@@ -129,7 +129,7 @@ export default async function HomePage() {
           )}
           <Ad slot="home_sidebar" className="hidden h-[600px] lg:grid" />
           {settings.whatsapp_url && (
-            <a href={settings.whatsapp_url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 rounded-lg bg-[#25d366] p-4 font-bold text-white">
+            <a href={settings.whatsapp_url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 rounded-lg bg-[#15803d] p-4 font-bold text-white">
               <WhatsappIcon width={32} height={32} />
               <span>ताज़ा खबरों के लिए<br />हमारा WhatsApp चैनल जॉइन करें</span>
             </a>

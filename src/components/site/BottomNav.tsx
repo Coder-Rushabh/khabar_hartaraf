@@ -15,13 +15,14 @@ export function BottomNav({ whatsappUrl }: { whatsappUrl: string | null }) {
   ];
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 backdrop-blur md:hidden"
+      className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 backdrop-blur md:hidden"
       aria-label="मोबाइल मेन्यू"
     >
-      <ul className="grid grid-cols-5 text-[11px] font-semibold">
+      <ul className="grid grid-cols-5 pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] text-[11px] font-semibold">
         {items.map(({ href, label, Icon, active }) => (
           <li key={label}>
-            <Link href={href} className={cn("flex flex-col items-center gap-0.5 py-2", active ? "text-brand" : "text-muted")}>
+            <Link href={href} aria-current={active ? "page" : undefined}
+              className={cn("flex min-h-12 flex-col items-center justify-center gap-0.5 py-2", active ? "text-brand" : "text-muted")}>
               <Icon width={20} height={20} />
               {label}
             </Link>
@@ -32,7 +33,7 @@ export function BottomNav({ whatsappUrl }: { whatsappUrl: string | null }) {
             href={whatsappUrl ?? "#"}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex flex-col items-center gap-0.5 py-2 text-[#25d366]"
+            className="flex flex-col items-center gap-0.5 py-2 text-[#15803d] dark:text-[#4ade80]"
           >
             <WhatsappIcon width={20} height={20} />
             व्हाट्सएप

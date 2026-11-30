@@ -5,6 +5,9 @@ import { ThemeToggle, TodayDate } from "./ClientBits";
 import { SearchIcon } from "./icons";
 import { Logo, Monogram } from "./Logo";
 import { MobileMenu, type MenuSection } from "./MobileMenu";
+import { FlyoutNav } from "./FlyoutNav";
+import { SiteCommands } from "./SiteCommands";
+import { ShortcutHint } from "@/components/ui/CommandPalette";
 import { articlePath, categoryPath } from "@/lib/utils";
 
 export async function Header() {
@@ -57,8 +60,9 @@ export async function Header() {
               )}
             </Link>
           </div>
-          <form action="/search" role="search" className="hidden items-center overflow-hidden rounded-full border border-line bg-page md:flex">
+          <form action="/search" role="search" className="hidden items-center overflow-hidden rounded-full border border-line bg-page focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/30 md:flex">
             <input name="q" placeholder="खबरें खोजें…" aria-label="खबरें खोजें" className="w-56 bg-transparent px-4 py-2 outline-none" />
+            <ShortcutHint keys={["mod", "K"]} className="pointer-events-none shrink-0" />
             <button className="grid size-11 place-items-center text-muted hover:text-brand" aria-label="खोजें">
               <SearchIcon />
             </button>
@@ -92,13 +96,15 @@ export async function Header() {
                 </li>
               ))
             : [
-                ...nav.map((c) => (
-                  <li key={c.id} className="shrink-0">
-                    <Link href={categoryPath(c.slug)} className="flex h-11 items-center whitespace-nowrap px-3 hover:bg-black/15">
-                      {c.name}
-                    </Link>
-                  </li>
-                )),
+                <FlyoutNav
+                  key="sections"
+                  items={nav.map((c) => ({
+                    key: c.id,
+                    name: c.name,
+                    href: categoryPath(c.slug),
+                    children: sections.find((s) => s.href === categoryPath(c.slug))?.children ?? [],
+                  }))}
+                />,
                 <li key="video" className="shrink-0">
                   <Link href="/video" className="flex h-11 items-center whitespace-nowrap px-3 hover:bg-black/15">वीडियो</Link>
                 </li>,
@@ -107,6 +113,7 @@ export async function Header() {
       </nav>
 
       {settings.show_breaking && <BreakingTicker />}
+      <SiteCommands sections={sections} />
     </>
   );
 }

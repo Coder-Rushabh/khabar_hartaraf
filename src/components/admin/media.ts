@@ -3,6 +3,7 @@
 import { getBrowserClient } from "@/lib/supabase/browser";
 import type { MediaItem } from "@/lib/types";
 import { slugify } from "@/lib/utils";
+import { getSupabaseEnv } from "@/lib/supabase/env";
 
 export const MAX_WIDTH = 1600; // long edge after auto-resize
 export const DISCOVER_MIN_WIDTH = 1200; // Google Discover large images
@@ -55,39 +56,91 @@ export async function renderCropped(img: HTMLImageElement, crop: Crop) {
   return { blob, width, height };
 }
 
-/** Upload a processed image to the "news-media" bucket and record it in the library. */
-export async function saveToLibrary(
-  blob: Blob,
-  meta: { fileName: string; alt: string; caption?: string; credit?: string; width: number; height: number },
+/** Year/month folder in IST + a descriptive name: 2026/11/delhi-rain-traffic-1a2b3c.webp (helps image SEO). */
+export function mediaPath(alt: string, fileName: string) {
+  const ist = new Date(Date.now() + 330 * 60_000).toISOString(); // "2026-11-30T…" → 2026/11
+  const base = slugify(alt || fileName.replace(/\.[^.]+$/, ""), 60) || "image";
+  return `${ist.slice(0, 4)}/${ist.slice(5, 7)}/${base}-${crypto.randomUUID().slice(0, 6)}.webp`;
+}
+
+export type Upload = {
+  path: string;
+  url: string;
+  /** Resolves when the bytes are stored. */
+  done: Promise<void>;
+  abort: () => void;
+};
+
+/**
+ * Upload to the "news-media" bucket with real progress (XHR, which fetch
+ * can't report). Starts immediately; `onProgress` gets 0–1.
+ */
+export async function startUpload(blob: Blob, path: string, onProgress: (p: number) => void): Promise<Upload> {
+  const env = getSupabaseEnv();
+  const supabase = getBrowserClient();
+  if (!env || !supabase) throw new Error("Supabase is not configured.");
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Your session has expired. Please log in again.");
+
+  const xhr = new XMLHttpRequest();
+  const done = new Promise<void>((resolve, reject) => {
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        onProgress(1);
+        return resolve();
+      }
+      let msg = `Upload failed (${xhr.status})`;
+      try {
+        msg = JSON.parse(xhr.responseText).message ?? msg;
+      } catch {}
+      reject(new Error(msg));
+    };
+    xhr.onerror = () => reject(new Error("Network error while uploading. Check your connection and try again."));
+    xhr.onabort = () => reject(new DOMException("Upload cancelled", "AbortError"));
+  });
+  xhr.open("POST", `${env.url}/storage/v1/object/news-media/${path}`);
+  xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+  xhr.setRequestHeader("apikey", env.key);
+  xhr.setRequestHeader("Content-Type", "image/webp");
+  xhr.setRequestHeader("cache-control", "max-age=31536000");
+  xhr.send(blob);
+
+  const url = supabase.storage.from("news-media").getPublicUrl(path).data.publicUrl;
+  return { path, url, done, abort: () => xhr.abort() };
+}
+
+/** Best effort: drop an early upload that was replaced or cancelled. */
+export async function discardUpload(path: string) {
+  await getBrowserClient()?.storage.from("news-media").remove([path]).catch(() => {});
+}
+
+/** Record an uploaded file in the media library. */
+export async function recordMedia(
+  upload: { path: string; url: string },
+  meta: { fileName: string; alt: string; caption?: string; credit?: string; width: number; height: number; bytes: number },
 ): Promise<MediaItem> {
   const supabase = getBrowserClient();
   if (!supabase) throw new Error("Supabase is not configured.");
-  // Year/month folder in IST (not the browser's timezone): "2026-11-30T…" → 2026/11
-  const ist = new Date(Date.now() + 330 * 60_000).toISOString();
-  // Descriptive file names help image SEO: /2026/11/delhi-rain-traffic-1a2b3c.webp
-  const base = slugify(meta.alt || meta.fileName.replace(/\.[^.]+$/, ""), 60) || "image";
-  const path = `${ist.slice(0, 4)}/${ist.slice(5, 7)}/${base}-${crypto.randomUUID().slice(0, 6)}.webp`;
-  const { error } = await supabase.storage.from("news-media").upload(path, blob, { cacheControl: "31536000", contentType: "image/webp" });
-  if (error) throw new Error(error.message);
-  const url = supabase.storage.from("news-media").getPublicUrl(path).data.publicUrl;
   const { data: user } = await supabase.auth.getUser();
-  const { data, error: dbError } = await supabase
+  const { data, error } = await supabase
     .from("news_media")
     .insert({
-      url,
-      path,
+      url: upload.url,
+      path: upload.path,
       file_name: meta.fileName,
       alt: meta.alt || null,
       caption: meta.caption || null,
       credit: meta.credit || null,
       width: meta.width,
       height: meta.height,
-      bytes: blob.size,
+      bytes: meta.bytes,
       created_by: user.user?.id ?? null,
     })
     .select("*")
     .single();
-  if (dbError) throw new Error(dbError.message);
+  if (error) throw new Error(error.message);
   return data as MediaItem;
 }
 
@@ -95,7 +148,7 @@ export async function searchLibrary(q: string, limit = 48): Promise<MediaItem[]>
   const supabase = getBrowserClient();
   if (!supabase) return [];
   let req = supabase.from("news_media").select("*").order("created_at", { ascending: false }).limit(limit);
-  const term = q.trim().replace(/[%_,()]/g, " ");
+  const term = q.trim().replace(/[%_,()*"\\:]/g, " ").slice(0, 80);
   if (term) req = req.or(`alt.ilike.%${term}%,caption.ilike.%${term}%,file_name.ilike.%${term}%,credit.ilike.%${term}%`);
   const { data } = await req;
   return (data as MediaItem[] | null) ?? [];

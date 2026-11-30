@@ -37,7 +37,7 @@ export function ThemeToggle() {
       type="button"
       onClick={toggle}
       aria-label={dark ? "लाइट मोड" : "डार्क मोड"}
-      className="grid size-8 place-items-center rounded-full transition hover:bg-line hover:text-ink"
+      className="hit-slop grid size-8 place-items-center rounded-full transition hover:bg-line hover:text-ink"
     >
       {dark ? <SunIcon /> : <MoonIcon />}
     </button>
@@ -76,7 +76,7 @@ ${url()}`);
   const btn = "grid size-11 place-items-center rounded-full text-white transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2";
   return (
     <div className="flex flex-wrap items-center gap-2" role="group" aria-label="शेयर करें">
-      <button type="button" aria-label="WhatsApp पर शेयर करें" className={`${btn} bg-[#25d366]`} onClick={() => go(`https://wa.me/?text=${text()}`)}>
+      <button type="button" aria-label="WhatsApp पर शेयर करें" className={`${btn} bg-[#15803d]`} onClick={() => go(`https://wa.me/?text=${text()}`)}>
         <WhatsappIcon width={22} height={22} />
       </button>
       <button type="button" aria-label="Facebook पर शेयर करें" className={`${btn} bg-[#1877f2]`} onClick={() => go(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url())}`)}>

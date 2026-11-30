@@ -30,10 +30,14 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 },
   openGraph: { type: "website", locale: "hi_IN", siteName: "खबर हरतरफ" },
   twitter: { card: "summary_large_image" },
+  // Google Search Console ownership check (renders <meta name="google-site-verification">).
+  verification: { google: "TrO0QxoYxfoT4RZB1PtYgRtK3CMuntosQ_NBUkBw7eg" },
 };
 
 export const viewport: Viewport = {
   themeColor: "#D7141A",
+  // Draw edge to edge on notched phones; padding comes from env(safe-area-inset-*).
+  viewportFit: "cover",
 };
 
 // Applies the saved theme before first paint to avoid a light/dark flash.

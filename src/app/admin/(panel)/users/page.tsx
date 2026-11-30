@@ -33,7 +33,7 @@ export default async function UsersPage() {
 
       <section className="space-y-4">
         {users.map((u) => (
-          <div key={u.id} className="rounded-lg border border-line bg-surface p-5">
+          <div key={u.id} data-row className="rounded-lg border border-line bg-surface p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="font-semibold">{u.full_name ?? u.email}</p>

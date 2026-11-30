@@ -1,10 +1,11 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { saveArticle } from "@/app/admin/actions";
 import type { Article, Category, MediaItem, Role } from "@/lib/types";
 import { SLUG_RE, articlePath, slugify } from "@/lib/utils";
 import { FormMessage, SubmitButton, inputCls, labelCls } from "./forms";
+import { ShortcutHint } from "@/components/ui/CommandPalette";
 import { RichEditor } from "./RichEditor";
 import { MediaPicker } from "./MediaPicker";
 import { SeoPreview } from "./SeoPreview";
@@ -34,12 +35,27 @@ export function ArticleForm({
   categories,
   savedNotice,
   role,
+  idempotencyKey,
 }: {
   article?: Article | null;
   categories: Category[];
   savedNotice?: boolean;
   role: Role;
+  /** New stories only: makes a retried "Save" return the story already created. */
+  idempotencyKey?: string;
 }) {
+  const form = useRef<HTMLFormElement>(null);
+  // Ctrl+S / ⌘S saves, like any editor (instead of the browser's "Save page").
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S")) {
+        e.preventDefault();
+        form.current?.requestSubmit();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const [state, formAction] = useActionState(saveArticle, savedNotice ? { ok: true, message: "Story saved ✓" } : null);
   const [title, setTitle] = useState(article?.title ?? "");
   const [slug, setSlug] = useState(article?.slug ?? "");
@@ -72,8 +88,9 @@ export function ArticleForm({
   }
 
   return (
-    <form action={formAction} className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+    <form ref={form} action={formAction} className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
       <input type="hidden" name="id" value={article?.id ?? ""} />
+      {idempotencyKey && <input type="hidden" name="idempotency_key" value={idempotencyKey} />}
       <input type="hidden" name="published_at" value={fromIstInput(publishedLocal)} />
 
       {/* Main column */}
@@ -214,7 +231,9 @@ export function ArticleForm({
             <p className={hint}>Indian Standard Time (UTC+05:30). Empty = now. A future time schedules the story to go live automatically.</p>
           </div>
           <FormMessage state={state} />
-          <SubmitButton className="min-h-11 w-full">Save</SubmitButton>
+          <SubmitButton className="min-h-11 w-full gap-2">
+            Save <ShortcutHint keys={["mod", "S"]} className="opacity-80 [&_kbd]:border-white/40 [&_kbd]:bg-transparent [&_kbd]:text-white" />
+          </SubmitButton>
           {isPublished && !isReporter && (
             <a href={articlePath(article!)} target="_blank" className="block text-center text-sm font-semibold text-brand hover:underline">
               View on site ↗
@@ -269,6 +288,18 @@ export function ArticleForm({
             ))}
             <p className={hint}>Only one story can be the lead — choosing a new one replaces the old.</p>
           </fieldset>
+          {/* Shown once the compliance migration has added the column (select * then returns it). */}
+          {article && "ai_assisted" in article && (
+            <fieldset className="space-y-1" disabled={isReporter}>
+              <legend className={labelCls}>AI disclosure {isReporter && <span className="font-normal text-muted">(editors only)</span>}</legend>
+              <input type="hidden" name="ai_assisted_field" value="1" />
+              <label className="flex min-h-8 items-center gap-2 text-sm">
+                <input type="checkbox" name="ai_assisted" defaultChecked={Boolean(article.ai_assisted)} className="size-4 accent-[var(--brand)]" />
+                Written with AI help — show readers the &ldquo;AI की मदद से तैयार&rdquo; label
+              </label>
+              <p className={hint}>News Desk stories are ticked automatically. Untick only if a person has rewritten the story.</p>
+            </fieldset>
+          )}
         </div>
 
         <div className="space-y-3 rounded-lg border border-line bg-surface p-4">
