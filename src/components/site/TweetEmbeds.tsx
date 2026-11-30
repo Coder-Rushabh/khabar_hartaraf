@@ -14,9 +14,10 @@ declare global {
  */
 export function TweetEmbeds({ selector = ".article-body" }: { selector?: string }) {
   useEffect(() => {
-    const root = document.querySelector(selector);
-    if (!root) return;
-    const links = Array.from(root.querySelectorAll<HTMLAnchorElement>("p > a[href]")).filter(
+    // The story body can be split into several blocks (e.g. around "यह भी पढ़ें").
+    const roots = Array.from(document.querySelectorAll(selector));
+    if (roots.length === 0) return;
+    const links = roots.flatMap((r) => Array.from(r.querySelectorAll<HTMLAnchorElement>("p > a[href]"))).filter(
       (a) =>
         /^https:\/\/(x|twitter)\.com\/[^/]+\/status\/\d+/.test(a.href) &&
         a.parentElement?.textContent?.trim() === a.textContent?.trim(),
@@ -35,7 +36,7 @@ export function TweetEmbeds({ selector = ".article-body" }: { selector?: string 
     }
 
     if (window.twttr?.widgets) {
-      window.twttr.widgets.load(root);
+      for (const r of roots) window.twttr.widgets.load(r);
     } else if (!document.getElementById("twitter-wjs")) {
       const s = document.createElement("script");
       s.id = "twitter-wjs";

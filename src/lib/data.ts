@@ -232,18 +232,76 @@ export async function getArticleBySlug(slug: string): Promise<Article | null> {
   return (data as Article | null) ?? null;
 }
 
-export async function getRelated(categoryId: string | null, excludeId: string, limit = 4) {
+/** Tags that say nothing about the story and must not drive "related". */
+const IGNORED_TAGS = new Set(["demo"]);
+
+/**
+ * Related stories for an article, by shared tags and category.
+ *
+ * Score = 3 per shared tag + 2 for the same category + 1 for the same parent
+ * section + up to 1 for freshness. Ties go to the newer story. The article
+ * itself (and anything in `excludeIds`) is never returned.
+ */
+export async function getRelated(
+  article: { id: string; category_id: string | null; tags: string[] },
+  limit = 6,
+  excludeIds: string[] = [],
+): Promise<ArticleCard[]> {
   "use cache";
   cacheTag(CONTENT_TAG);
   cacheLife("minutes");
   const db = createPublicClient();
-  if (!db || !categoryId) return [];
-  const { data } = await published(db.from("news_articles").select(CARD_FIELDS))
-    .eq("category_id", categoryId)
-    .neq("id", excludeId)
-    .order("published_at", { ascending: false })
-    .limit(limit);
-  return asCards(data);
+  if (!db) return [];
+
+  const tags = [...new Set(article.tags.map((t) => t.trim()).filter((t) => t && !IGNORED_TAGS.has(t)))];
+  const exclude = new Set([article.id, ...excludeIds]);
+  const fields = `${CARD_FIELDS},tags,category_id`;
+  type Row = ArticleCard & { tags: string[] | null; category_id: string | null };
+
+  // Sibling categories (same parent section) count as a weaker match.
+  const categories = article.category_id ? await getCategories() : [];
+  const parentId = categories.find((c) => c.id === article.category_id)?.parent_id ?? null;
+  const sectionIds = parentId
+    ? categories.filter((c) => c.id === parentId || c.parent_id === parentId).map((c) => c.id)
+    : [];
+
+  const pool = 30;
+  const [byTag, byCategory, bySection] = await Promise.all([
+    tags.length
+      ? published(db.from("news_articles").select(fields)).overlaps("tags", tags).neq("id", article.id)
+          .order("published_at", { ascending: false }).limit(pool)
+      : Promise.resolve({ data: [] }),
+    article.category_id
+      ? published(db.from("news_articles").select(fields)).eq("category_id", article.category_id).neq("id", article.id)
+          .order("published_at", { ascending: false }).limit(pool)
+      : Promise.resolve({ data: [] }),
+    sectionIds.length
+      ? published(db.from("news_articles").select(fields)).in("category_id", sectionIds).neq("id", article.id)
+          .order("published_at", { ascending: false }).limit(pool)
+      : Promise.resolve({ data: [] }),
+  ]);
+
+  const rows = new Map<string, Row>();
+  for (const r of [...(byTag.data ?? []), ...(byCategory.data ?? []), ...(bySection.data ?? [])] as unknown as Row[]) {
+    if (!exclude.has(r.id)) rows.set(r.id, r);
+  }
+
+  const now = Date.now();
+  const tagSet = new Set(tags);
+  const scored = [...rows.values()].map((r) => {
+    const shared = (r.tags ?? []).filter((t) => tagSet.has(t)).length;
+    const ageDays = r.published_at ? (now - new Date(r.published_at).getTime()) / 86_400_000 : 365;
+    const score =
+      shared * 3 +
+      (article.category_id && r.category_id === article.category_id ? 2 : 0) +
+      (r.category_id && sectionIds.includes(r.category_id) ? 1 : 0) +
+      Math.max(0, 1 - ageDays / 30);
+    return { r, score };
+  });
+
+  scored.sort((a, b) => b.score - a.score || (b.r.published_at ?? "").localeCompare(a.r.published_at ?? ""));
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  return scored.slice(0, limit).map(({ r: { tags: _t, category_id: _c, ...card } }) => card);
 }
 
 /** The story published just before this one ("Read next"). */

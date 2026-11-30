@@ -10,7 +10,9 @@
     "db:start": "\"./node_modules/@supabase/cli-windows-x64/bin/supabase.exe\" start",
     "db:stop": "\"./node_modules/@supabase/cli-windows-x64/bin/supabase.exe\" stop",
     "db:reset": "\"./node_modules/@supabase/cli-windows-x64/bin/supabase.exe\" db reset",
-    "db:status": "\"./node_modules/@supabase/cli-windows-x64/bin/supabase.exe\" status"
+    "db:status": "\"./node_modules/@supabase/cli-windows-x64/bin/supabase.exe\" status",
+    "desk": "node --disable-warning=ExperimentalWarning scripts/desk-worker.mts",
+    "desk:watch": "node --disable-warning=ExperimentalWarning scripts/desk-worker.mts --watch"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
@@ -24,6 +26,7 @@
     "next": "16.4.6",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "rss-parser": "^3.13.0",
     "sanitize-html": "^2.18.2"
   },
   "devDependencies": {

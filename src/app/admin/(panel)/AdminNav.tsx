@@ -15,6 +15,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
       { href: "/admin", label: "Dashboard", exact: true, min: "reporter" },
       { href: "/admin/articles", label: "All stories", exact: true, min: "reporter" },
       { href: "/admin/articles/new", label: "+ New story", exact: true, min: "reporter" },
+      { href: "/admin/desk", label: "News Desk", min: "editor" },
       { href: "/admin/media", label: "Media library", min: "reporter" },
       { href: "/admin/videos", label: "Videos", min: "editor" },
     ],

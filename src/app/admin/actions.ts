@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import sanitizeHtml from "sanitize-html";
+import { linkAttribs } from "@/lib/links";
 import { requireAdmin, requireEditor, requireStaff } from "@/lib/auth";
 import { CONTENT_TAG } from "@/lib/data";
 import { bool, nullable, str, youtubeId, type FormState } from "@/lib/form";
@@ -66,7 +67,7 @@ function cleanContent(html: string) {
       "ul", "ol", "li", "blockquote", "code", "pre", "img", "figure", "figcaption", "iframe", "div",
     ],
     allowedAttributes: {
-      a: ["href", "target", "rel"],
+      a: ["href", "target", "rel", "data-follow"],
       img: ["src", "alt", "title", "width", "height"],
       iframe: ["src", "title", "allow", "allowfullscreen", "frameborder", "width", "height"],
       div: ["data-youtube-video"],
@@ -74,10 +75,8 @@ function cleanContent(html: string) {
     allowedSchemes: ["https", "http", "mailto"],
     allowedIframeHostnames: ["www.youtube.com", "www.youtube-nocookie.com", "youtube.com"],
     transformTags: {
-      a: (tagName, attribs) => ({
-        tagName,
-        attribs: { ...attribs, rel: "noopener noreferrer", ...(attribs.href?.startsWith("http") ? { target: "_blank" } : {}) },
-      }),
+      // Internal → DoFollow; external → NoFollow unless the editor chose DoFollow.
+      a: (tagName, attribs) => ({ tagName, attribs: linkAttribs(attribs) }),
     },
   });
 }

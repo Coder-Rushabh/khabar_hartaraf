@@ -19,7 +19,10 @@ export async function Header() {
       .map((s) => ({ name: s.name, href: categoryPath({ slug: s.slug, parent: { slug: c.slug } }) })),
   }));
 
+  // The sticky nav must NOT live inside <header>: a sticky element can't leave
+  // its parent, so it would scroll away together with the header.
   return (
+    <>
     <header>
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-surface focus:px-3 focus:py-2">
         मुख्य सामग्री पर जाएँ
@@ -38,10 +41,14 @@ export async function Header() {
 
       {/* Logo row: menu · logo · search */}
       <div className="border-b border-line bg-surface">
-        <div className="mx-auto flex max-w-site items-center justify-between gap-2 px-2 py-2 sm:px-4 md:py-4 lg:px-6">
-          <div className="flex items-center gap-1">
-            <MobileMenu sections={sections} />
-            <Link href="/" className="flex items-end gap-3" aria-label={`${settings.site_name} — होम`}>
+        {/* Phones: 3 equal-sided columns (menu | logo | search) so the logo sits dead centre.
+            md and up: logo left, search right. */}
+        <div className="mx-auto grid max-w-site grid-cols-[1fr_auto_1fr] items-center gap-2 px-2 py-2 sm:px-4 md:flex md:justify-between md:py-4 lg:px-6">
+          <div className="contents md:flex md:items-center md:gap-1">
+            <div className="justify-self-start">
+              <MobileMenu sections={sections} />
+            </div>
+            <Link href="/" className="flex items-end gap-3 justify-self-center" aria-label={`${settings.site_name} — होम`}>
               <Logo priority className="h-10 sm:h-12 lg:h-16" alt={settings.site_name} />
               {settings.tagline && (
                 <span className="mb-1 hidden border-l-2 border-brand pl-3 text-sm font-semibold text-muted xl:inline">
@@ -56,13 +63,14 @@ export async function Header() {
               <SearchIcon />
             </button>
           </form>
-          <Link href="/search" className="grid size-11 place-items-center rounded-md hover:bg-page md:hidden" aria-label="खोजें">
+          <Link href="/search" className="grid size-11 place-items-center justify-self-end rounded-md hover:bg-page md:hidden" aria-label="खोजें">
             <SearchIcon width={22} height={22} />
           </Link>
         </div>
       </div>
+    </header>
 
-      {/* Sticky category row — the only part that stays while scrolling (small) */}
+      {/* Sticky category row — stays pinned to the top on every screen size */}
       <nav className="sticky top-0 z-30 bg-brand text-white shadow-md" aria-label="मुख्य सेक्शन">
         <ul className="no-scrollbar mx-auto flex max-w-site items-center overflow-x-auto px-1 text-[15px] font-semibold lg:px-4">
           <li className="shrink-0">
@@ -99,7 +107,7 @@ export async function Header() {
       </nav>
 
       {settings.show_breaking && <BreakingTicker />}
-    </header>
+    </>
   );
 }
 

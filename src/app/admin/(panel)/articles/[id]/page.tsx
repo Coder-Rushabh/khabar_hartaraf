@@ -4,7 +4,8 @@ import { ArticleForm } from "@/components/admin/ArticleForm";
 import { StatusBadge } from "@/components/admin/StatusBadge";
 import { ActionForm, ConfirmForm, SubmitButton, inputCls } from "@/components/admin/forms";
 import { addArticleNote, deleteArticle, deleteArticleNote, restoreRevision } from "../../../actions";
-import type { Article, ArticleNote, Category } from "@/lib/types";
+import { OverlapBadge } from "@/components/admin/OverlapBadge";
+import type { Article, ArticleNote, Category, FeedItem } from "@/lib/types";
 import { adminDate } from "@/lib/utils";
 
 /** Fields compared between versions for the "what changed" list. */
@@ -24,12 +25,14 @@ export default async function EditArticle(props: PageProps<"/admin/articles/[id]
   const sp = await props.searchParams;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
 
-  const [{ data: article }, { data: categories }, { data: revisions }, { data: notes }] = await Promise.all([
+  const [{ data: article }, { data: categories }, { data: revisions }, { data: notes }, { data: deskItem }] = await Promise.all([
     supabase.from("news_articles").select("*").eq("id", id).maybeSingle(),
     supabase.from("news_categories").select("*").order("sort_order"),
     supabase.from("news_article_revisions").select("id,snapshot,editor_name,created_at").eq("article_id", id).order("created_at", { ascending: false }).limit(50),
     supabase.from("news_article_notes").select("id,kind,body,created_at").eq("article_id", id).order("created_at", { ascending: false }),
+    supabase.from("news_feed_items").select("link,title,research,source:news_feed_sources(name,language)").eq("article_id", id).limit(1).maybeSingle(),
   ]);
+  const desk = deskItem as Pick<FeedItem, "link" | "title" | "research" | "source"> | null;
   if (!article) notFound();
   const a = article as Article;
   const canEdit = profile.role !== "reporter";
@@ -55,6 +58,41 @@ export default async function EditArticle(props: PageProps<"/admin/articles/[id]
         <p className="rounded-md bg-green-500/10 p-3 text-sm font-semibold text-green-700 dark:text-green-400">
           Older version restored ✓ (status and URL were kept as they are).
         </p>
+      )}
+
+      {desk && (
+        <section className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-5 text-sm">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="font-bold">Written by News Desk (AI)</h2>
+            {typeof desk.research?.overlap === "number" && <OverlapBadge overlap={desk.research.overlap} flagged={desk.research.flagged} />}
+            <span className="text-xs text-muted">Private — not shown on the site</span>
+          </div>
+          <p className="mt-2">
+            Based on: <a href={desk.link} target="_blank" rel="noopener noreferrer" className="text-brand hover:underline" lang="hi">{desk.title}</a>
+            {desk.source?.name && <span className="text-muted"> ({desk.source.name})</span>}
+          </p>
+          <p className="mt-1 text-muted">
+            Check every name, number and quote against the sources below before publishing. Replace the photo with one you have the rights to.
+          </p>
+          {desk.research?.notes && <p className="mt-2 whitespace-pre-wrap rounded bg-page p-2 text-xs" lang="hi">{desk.research.notes}</p>}
+          {!!desk.research?.sources?.length && (
+            <ol className="mt-2 list-decimal space-y-0.5 pl-5 text-xs">
+              {desk.research.sources.map((s) => (
+                <li key={s.url}>
+                  <a href={s.url} target="_blank" rel="noopener noreferrer" className="break-all text-brand hover:underline">{s.title || s.url}</a>
+                </li>
+              ))}
+            </ol>
+          )}
+          {!!desk.research?.overlap_phrases?.length && (
+            <details className="mt-2 text-xs">
+              <summary className="cursor-pointer font-semibold">Phrases that also appear in a source ({desk.research.overlap_phrases.length})</summary>
+              <ul className="mt-1 list-disc pl-5" lang="hi">
+                {desk.research.overlap_phrases.map((ph) => <li key={ph}>{ph}</li>)}
+              </ul>
+            </details>
+          )}
+        </section>
       )}
 
       <ArticleForm

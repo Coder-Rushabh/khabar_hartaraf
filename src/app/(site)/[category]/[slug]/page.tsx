@@ -22,6 +22,11 @@ import { TweetEmbeds } from "@/components/site/TweetEmbeds";
 import { Ad } from "@/components/site/Ads";
 import { JsonLd, LOGO, breadcrumbSchema, toIST } from "@/lib/schema";
 import { SITE_URL } from "@/lib/supabase/env";
+import { applyLinkPolicy } from "@/lib/links";
+import { buildToc } from "@/lib/toc";
+import { TableOfContents } from "@/components/site/TableOfContents";
+import { AlsoRead } from "@/components/site/AlsoRead";
+import { splitForAlsoRead } from "@/lib/also-read";
 import type { Article, Author } from "@/lib/types";
 import {
   articlePath,
@@ -123,14 +128,24 @@ export default async function Page({ params, searchParams }: PageProps<"/[catego
 }
 
 async function ArticleView({ article, path }: { article: Article; path: string }) {
-  const [related, mostViewed, settings, author, readNext, notes] = await Promise.all([
-    getRelated(article.category_id, article.id, 4),
+  const [mostViewed, settings, author, readNext, notes] = await Promise.all([
     getMostViewed(6),
     getSettings(),
     getAuthorById(article.author_id),
     getReadNext(article.published_at, article.id),
     getArticleNotes(article.id),
   ]);
+  // Never repeat the current story, or the "आगे पढ़ें" story shown near the end.
+  const skip = [article.id, ...(readNext ? [readNext.id] : [])];
+  const recs = await getRelated({ id: article.id, category_id: article.category_id, tags: article.tags }, 8, skip);
+  // "यह भी पढ़ें": the 2 best matches, topped up with the latest stories if the
+  // category/tags don't have enough, so every article gets two.
+  const alsoRead = recs.slice(0, 2);
+  if (alsoRead.length < 2) {
+    const fill = (await getLatest(6)).filter((a) => !skip.includes(a.id) && !recs.some((r) => r.id === a.id));
+    alsoRead.push(...fill.slice(0, 2 - alsoRead.length));
+  }
+  const related = recs.slice(2, 8);
   const updates = notes.filter((n) => n.kind === "update");
   const corrections = notes.filter((n) => n.kind === "correction");
 
@@ -164,6 +179,9 @@ async function ArticleView({ article, path }: { article: Article; path: string }
     },
     correction: corrections.map((c) => ({ "@type": "CorrectionComment", text: c.body, datePublished: toIST(c.created_at) })),
   };
+  // H2/H3 get ids + a table of contents; links get the DoFollow/NoFollow policy.
+  const toc = buildToc(applyLinkPolicy(article.content));
+  const [bodyBefore, bodyAfter] = splitForAlsoRead(toc.html);
   const crumbs = [
     ...(article.category?.parent ? [{ name: article.category.parent.name, path: categoryPath(article.category.parent.slug) }] : []),
     ...(article.category ? [{ name: article.category.name, path: categoryPath(article.category) }] : []),
@@ -254,7 +272,10 @@ async function ArticleView({ article, path }: { article: Article; path: string }
           </figure>
         )}
 
-        <div className="article-body mt-6" dangerouslySetInnerHTML={{ __html: article.content }} />
+        <TableOfContents items={toc.items} />
+        <div className="article-body mt-6" dangerouslySetInnerHTML={{ __html: bodyBefore }} />
+        <AlsoRead articles={alsoRead} />
+        {bodyAfter && <div className="article-body" dangerouslySetInnerHTML={{ __html: bodyAfter }} />}
         <TweetEmbeds />
 
         {corrections.length > 0 && (
@@ -314,9 +335,12 @@ async function ArticleView({ article, path }: { article: Article; path: string }
         )}
 
         {related.length > 0 && (
-          <section className="mt-10">
-            <SectionHeader title="ये भी पढ़ें" />
-            <div className="grid gap-5 sm:grid-cols-2">
+          <section className="mt-10 border-t border-line pt-6" aria-labelledby="related-title">
+            <h2 id="related-title" className="mb-4 flex items-center gap-2 text-xl font-extrabold">
+              <span className="h-6 w-1 rounded-full bg-brand" aria-hidden />
+              संबंधित खबरें
+            </h2>
+            <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
               {related.map((a) => (
                 <GridCard key={a.id} article={a} />
               ))}

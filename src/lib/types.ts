@@ -122,3 +122,54 @@ export type MediaItem = {
   id: string; url: string; path: string; file_name: string | null; alt: string | null; caption: string | null;
   credit: string | null; width: number | null; height: number | null; bytes: number | null; created_at: string;
 };
+
+// ---------------------------------------------------------------- News Desk
+
+export type DeskLanguage = "hi" | "en" | "mr" | "same";
+
+export type FeedSource = {
+  id: string;
+  name: string;
+  url: string;
+  category_id: string | null;
+  language: DeskLanguage;
+  is_active: boolean;
+  last_fetched_at: string | null;
+  last_error: string | null;
+  created_at: string;
+};
+
+export type FeedItemStatus = "new" | "approved" | "rejected" | "processing" | "drafted" | "failed";
+
+/** Private research record written by the worker (never shown on the site). */
+export type DeskResearch = {
+  sources?: { title?: string; url: string }[];
+  overlap?: number;
+  flagged?: boolean;
+  overlap_phrases?: string[];
+  cost_usd?: number;
+  duration_ms?: number;
+  model?: string;
+  notes?: string;
+};
+
+export type FeedItem = {
+  id: string;
+  source_id: string;
+  guid: string;
+  link: string;
+  title: string;
+  summary: string | null;
+  image_url: string | null;
+  published_at: string | null;
+  fetched_at: string;
+  status: FeedItemStatus;
+  approved_at: string | null;
+  started_at: string | null;
+  processed_at: string | null;
+  attempts: number;
+  error: string | null;
+  article_id: string | null;
+  research: DeskResearch | null;
+  source?: Pick<FeedSource, "name" | "language"> | null;
+};

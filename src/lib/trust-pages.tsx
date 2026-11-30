@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getPage, getSettings } from "./data";
 import { SITE_URL } from "./supabase/env";
+import { applyLinkPolicy } from "./links";
 import type { SiteSettings } from "./types";
 import { formatDate } from "./utils";
 import { ContactForm } from "@/components/site/ContactForm";
@@ -183,7 +184,7 @@ export async function TrustPageView({ slug }: { slug: string }) {
     <article className="mx-auto max-w-3xl sm:rounded-lg sm:bg-surface sm:p-10 sm:shadow-sm">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb).replace(/</g, "\\u003c") }} />
       <h1 className="text-3xl font-extrabold">{title}</h1>
-      <div className="article-body mt-6" dangerouslySetInnerHTML={{ __html: html }} />
+      <div className="article-body mt-6" dangerouslySetInnerHTML={{ __html: applyLinkPolicy(html) }} />
       {slug === "contact" && <ContactForm />}
       {saved && <p className="mt-8 text-xs text-muted">अंतिम अपडेट: {formatDate(saved.updated_at)}</p>}
     </article>

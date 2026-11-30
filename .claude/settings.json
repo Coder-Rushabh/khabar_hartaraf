@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(gh api repos/sophiawilliams8308-glitch/khabar_hartaraf --jq '.permissions')",
+      "PowerShell(gh api user/repository_invitations --jq '.[] | {id, repo: .repository.full_name}')",
+      "PowerShell(git push --dry-run origin HEAD)",
+      "Skill(claude-api)",
+      "Skill(claude-api:*)"
+    ]
+  }
+}

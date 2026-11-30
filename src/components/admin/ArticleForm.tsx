@@ -140,7 +140,7 @@ export function ArticleForm({
 
         <div>
           <span className={labelCls}>Story</span>
-          <RichEditor name="content" initialHtml={article?.content ?? ""} />
+          <RichEditor name="content" initialHtml={article?.content ?? ""} toc />
           <p className={hint}>Toolbar: headings, lists, quotes, links, images, YouTube videos and tweets (paste the tweet link).</p>
         </div>
 
