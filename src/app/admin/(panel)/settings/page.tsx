@@ -2,6 +2,7 @@ import { requireAdmin } from "@/lib/auth";
 import { ActionForm, SubmitButton, inputCls, labelCls } from "@/components/admin/forms";
 import { saveSettings } from "../../actions";
 import type { SiteSettings } from "@/lib/types";
+import { DEFAULT_COPYRIGHT, currentYearIST, formatCopyright } from "@/lib/utils";
 
 type Field = [keyof SiteSettings, string, string?, string?];
 
@@ -58,6 +59,11 @@ export default async function SettingsPage() {
   const { data } = await supabase.from("news_site_settings").select("*").eq("id", 1).maybeSingle();
   const s = (data ?? {}) as Partial<SiteSettings>;
   const val = (k: keyof SiteSettings) => (s[k] as string | null | undefined) ?? "";
+  const copyrightPreview = formatCopyright(s.copyright_text, {
+    siteName: s.site_name || "खबर हरतरफ",
+    founded: s.org_founded,
+    year: currentYearIST(),
+  });
 
   return (
     <div className="max-w-3xl space-y-5">
@@ -99,6 +105,30 @@ export default async function SettingsPage() {
             )}
           </section>
         ))}
+
+        <section className="rounded-lg border border-line bg-surface p-5">
+          <h2 className="font-bold">Footer copyright</h2>
+          <p className="mt-1 text-sm text-muted">
+            Shown at the bottom of every page. Placeholders: <code>{"{year}"}</code> current year,{" "}
+            <code>{"{years}"}</code> “Year started”–current year, <code>{"{site_name}"}</code> site name. Leave empty for the default.
+          </p>
+          <div className="mt-4">
+            <label className={labelCls} htmlFor="copyright_text">Copyright text</label>
+            <textarea
+              id="copyright_text"
+              name="copyright_text"
+              lang="hi"
+              rows={2}
+              maxLength={500}
+              defaultValue={val("copyright_text")}
+              placeholder={DEFAULT_COPYRIGHT}
+              className={inputCls}
+            />
+            <p className="mt-1 text-xs text-muted">
+              Currently shown: <span className="font-medium text-ink">{copyrightPreview}</span>
+            </p>
+          </div>
+        </section>
 
         <section className="rounded-lg border border-line bg-surface p-5">
           <h2 className="font-bold">robots.txt</h2>

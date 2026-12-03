@@ -22,7 +22,7 @@ import { ShareBar, ViewTracker } from "@/components/site/ClientBits";
 import { pageParam } from "@/components/site/Pagination";
 import { SocialEmbeds } from "@/components/site/SocialEmbeds";
 import { Ad } from "@/components/site/Ads";
-import { JsonLd, LOGO, breadcrumbSchema, toIST } from "@/lib/schema";
+import { JsonLd, LOGO, articleAuthorSchema, breadcrumbSchema, toIST } from "@/lib/schema";
 import { SITE_URL } from "@/lib/supabase/env";
 import { applyLinkPolicy } from "@/lib/links";
 import { buildToc } from "@/lib/toc";
@@ -195,11 +195,10 @@ async function ArticleView({ article, path }: { article: Article; path: string }
     articleSection: article.category?.name,
     keywords: tags.join(", "),
     mainEntityOfPage: `${SITE_URL}${path}`,
-    author: author
-      ? { "@type": "Person", name: byline, url: `${SITE_URL}${authorPath(author.slug)}` }
-      : { "@type": "Organization", name: byline },
+    author: articleAuthorSchema(byline, author),
     publisher: {
       "@type": "NewsMediaOrganization",
+      "@id": `${SITE_URL}/#organization`,
       name: settings.site_name,
       url: SITE_URL,
       logo: LOGO,

@@ -13,6 +13,10 @@ import { DEFAULT_OG_IMAGE, HOME_TITLE, OG_BASE, SITE_DESCRIPTION } from "@/lib/s
 // Homepage: <title> and meta description fall back to the root layout's
 // defaults; og:title/og:description are set here so shared links match.
 // Robots (max-image-preview:large) come from the root layout.
+// Guard: the whole homepage must be prerendered with its stories in the HTML
+// (no loading placeholder). The build fails if something makes it request-time.
+export const ensureStatic = "navigation";
+
 export const metadata: Metadata = {
   openGraph: { ...OG_BASE, url: "/", title: HOME_TITLE, description: SITE_DESCRIPTION, images: [DEFAULT_OG_IMAGE] },
   alternates: { canonical: "/", languages: { "hi-IN": "/" }, types: { "application/rss+xml": "/feed.xml" } },

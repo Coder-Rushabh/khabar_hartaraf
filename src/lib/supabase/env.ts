@@ -33,16 +33,30 @@ export function capCookie<T extends { maxAge?: number }>(options: T | undefined)
   return o;
 }
 
-/** The live site. Used when NEXT_PUBLIC_SITE_URL isn't set in a production build. */
+/** The live site. Used when NEXT_PUBLIC_SITE_URL is missing or invalid in a production build. */
 const PRODUCTION_URL = "https://www.khabarhartaraf.in";
 
+/** A usable public address: http(s) and not a loopback host such as localhost. */
+function isPublicUrl(value: string) {
+  try {
+    const { protocol, hostname } = new URL(value);
+    return (protocol === "https:" || protocol === "http:") && !/^(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(hostname);
+  } catch {
+    return false;
+  }
+}
+
+function resolveSiteUrl() {
+  const fromEnv = process.env.NEXT_PUBLIC_SITE_URL?.trim() ?? "";
+  if (process.env.NODE_ENV !== "production") return fromEnv || "http://localhost:3000";
+  // Production: a missing, malformed or localhost value (e.g. copied from
+  // .env.example into the host's settings) would put localhost into every
+  // canonical, og:url, og:image, sitemap, feed and schema URL. Never allow it.
+  return isPublicUrl(fromEnv) ? fromEnv : PRODUCTION_URL;
+}
+
 /**
- * Absolute base for canonical, og:url, og:image, sitemaps and feeds.
- * NEXT_PUBLIC_* values are baked in at build time, so a production build
- * without the variable must never fall back to localhost (that leaked
- * localhost into og:url/og:image). Localhost is only the dev default.
+ * Absolute base for canonical, og:url, og:image, sitemaps, feeds and schema.
+ * NEXT_PUBLIC_* values are baked in at build time.
  */
-export const SITE_URL = (
-  process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
-  (process.env.NODE_ENV === "production" ? PRODUCTION_URL : "http://localhost:3000")
-).replace(/\/+$/, "");
+export const SITE_URL = resolveSiteUrl().replace(/\/+$/, "");

@@ -33,7 +33,8 @@ export function checkEnv(env: NodeJS.ProcessEnv = process.env) {
   if (env.NODE_ENV === "production") {
     const site = env.NEXT_PUBLIC_SITE_URL;
     const supa = env.NEXT_PUBLIC_SUPABASE_URL;
-    if (!site) warnings.push("NEXT_PUBLIC_SITE_URL is not set (canonical links and sitemaps will point to localhost).");
+    if (!site) warnings.push("NEXT_PUBLIC_SITE_URL is not set — using https://www.khabarhartaraf.in.");
+    else if (/localhost|127\.0\.0\.1/.test(site)) warnings.push(`NEXT_PUBLIC_SITE_URL is ${site} — ignored, using https://www.khabarhartaraf.in. Fix it in the host's environment settings.`);
     else if (!site.startsWith("https://")) warnings.push(`NEXT_PUBLIC_SITE_URL should be https:// in production (is ${site}).`);
     if (!supa) warnings.push("NEXT_PUBLIC_SUPABASE_URL is not set.");
     else if (!supa.startsWith("https://")) warnings.push("NEXT_PUBLIC_SUPABASE_URL should be https:// in production.");

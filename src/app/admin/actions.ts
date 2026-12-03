@@ -407,7 +407,17 @@ export async function saveSettings(_: FormState, fd: FormData): Promise<FormStat
     head_code: headCode || null,
   };
   for (const k of textKeys) row[k] = text(fd, k, 5000);
-  const { error } = await supabase.from("news_site_settings").update(row).eq("id", 1);
+  row.copyright_text = text(fd, "copyright_text", 500);
+  let { error } = await supabase.from("news_site_settings").update(row).eq("id", 1);
+  if (error && /copyright_text/.test(error.message)) {
+    // Footer copyright migration not run yet: save everything else.
+    delete row.copyright_text;
+    ({ error } = await supabase.from("news_site_settings").update(row).eq("id", 1));
+    if (!error) {
+      refreshSite();
+      return { error: "Other settings saved, but the footer copyright needs the database update (supabase/migrations/20261205000000_footer_copyright.sql)." };
+    }
+  }
   if (error) return { error: error.message };
   refreshSite();
   return { ok: true, message: "Settings saved ✓" };

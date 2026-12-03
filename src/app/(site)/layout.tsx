@@ -2,6 +2,7 @@ import { Header } from "@/components/site/Header";
 import { Footer } from "@/components/site/Footer";
 import { BottomNav } from "@/components/site/BottomNav";
 import { CookieConsent } from "@/components/site/CookieConsent";
+import { InstallPrompt } from "@/components/site/InstallPrompt";
 import { AdSenseLoader, TrackingCodes } from "@/components/site/ClientCode";
 import { getSettings } from "@/lib/data";
 import { ViewTransition } from "react";
@@ -29,6 +30,7 @@ export default async function SiteLayout({ children }: LayoutProps<"/">) {
       <Footer />
       <BottomNav whatsappUrl={settings.whatsapp_url} />
       <CookieConsent />
+      <InstallPrompt />
       <CoverMorph />
       <Toaster />
       <AdSenseLoader client={ADSENSE_CLIENT} />

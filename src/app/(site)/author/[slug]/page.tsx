@@ -6,6 +6,7 @@ import { getArticlesByAuthor, getAuthorBySlug, getAuthors } from "@/lib/data";
 import { Pagination, pageParam } from "@/components/site/Pagination";
 import { StoryList } from "@/components/site/StoryList";
 import { SITE_URL } from "@/lib/supabase/env";
+import { personSchema } from "@/lib/schema";
 import { authorPath, canOptimize, safeDecode } from "@/lib/utils";
 
 export const instant = false;
@@ -32,13 +33,12 @@ export default async function AuthorPage({ params, searchParams }: PageProps<"/a
   const data = await getArticlesByAuthor(author.id, page);
   if (page > data.pages) notFound();
 
+  // Google's recommended shape for author pages: ProfilePage whose mainEntity is the Person.
   const jsonLd = {
     "@context": "https://schema.org",
-    "@type": "Person",
-    name: author.full_name,
-    description: author.bio ?? undefined,
-    image: author.avatar_url ?? undefined,
+    "@type": "ProfilePage",
     url: `${SITE_URL}${authorPath(author.slug)}`,
+    mainEntity: personSchema(author),
   };
 
   return (

@@ -1,6 +1,7 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { createPublicClient } from "./supabase/public";
+import { currentYearIST, formatCopyright } from "./utils";
 import type { AdSlotRow, Article, ArticleCard, ArticleNote, Author, Category, MenuItem, SiteSettings, StaticPage, Video } from "./types";
 
 /**
@@ -37,6 +38,7 @@ const DEFAULT_SETTINGS: SiteSettings = {
   grievance_officer: null,
   grievance_email: null,
   registration_details: null,
+  copyright_text: null,
 };
 
 type Filterable = {
@@ -90,6 +92,18 @@ export async function getSettings(): Promise<SiteSettings> {
   if (!db) return DEFAULT_SETTINGS;
   const { data } = await db.from("news_site_settings").select("*").eq("id", 1).maybeSingle();
   return { ...DEFAULT_SETTINGS, ...(data ?? {}) };
+}
+
+/**
+ * Footer copyright line with placeholders filled in. The current year is read
+ * inside the cache, so it rolls over within an hour of New Year (IST).
+ */
+export async function getCopyrightText(): Promise<string> {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("hours");
+  const s = await getSettings();
+  return formatCopyright(s.copyright_text, { siteName: s.site_name, founded: s.org_founded, year: currentYearIST() });
 }
 
 export async function getCategories(): Promise<Category[]> {
@@ -487,13 +501,20 @@ export async function getSitemapEntries() {
   const db = createPublicClient();
   if (!db) return [];
   const { data } = await published(
-    db.from("news_articles").select("slug,article_no,updated_at,category:news_categories(slug,parent:parent_id(slug))"),
+    db.from("news_articles").select("slug,article_no,updated_at,author_id,tags,category:news_categories(slug,parent:parent_id(slug))"),
   )
     .order("published_at", { ascending: false })
     .limit(5000);
   return (
     (data as
-      | { slug: string; article_no: number | null; updated_at: string; category: { slug: string; parent: { slug: string } | null } | null }[]
+      | {
+          slug: string;
+          article_no: number | null;
+          updated_at: string;
+          author_id: string | null;
+          tags: string[] | null;
+          category: { slug: string; parent: { slug: string } | null } | null;
+        }[]
       | null) ?? []
   );
 }

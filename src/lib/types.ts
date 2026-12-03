@@ -33,6 +33,7 @@ export type Category = {
   show_on_home: boolean;
   parent_id: string | null;
   home_sort: number;
+  created_at?: string;
 };
 
 export type CategoryRef = Pick<Category, "name" | "slug" | "color"> & {
@@ -105,6 +106,7 @@ export type SiteSettings = {
   show_breaking: boolean;
   robots_block_all: boolean;
   robots_extra: string | null;
+  updated_at?: string;
   ga_measurement_id: string | null;
   head_code: string | null;
   org_legal_name: string | null;
@@ -114,6 +116,8 @@ export type SiteSettings = {
   grievance_officer: string | null;
   grievance_email: string | null;
   registration_details: string | null;
+  /** Footer copyright template; see formatCopyright() for placeholders. Null = default. */
+  copyright_text: string | null;
 };
 
 export type ContactMessage = {

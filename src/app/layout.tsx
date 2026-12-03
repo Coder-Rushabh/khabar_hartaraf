@@ -42,7 +42,9 @@ export const viewport: Viewport = {
 
 // Applies the saved theme before first paint to avoid a light/dark flash.
 // Light mode first; dark only when the reader switched it on.
-const themeScript = `(function(){try{if(localStorage.getItem('theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}})()`;
+// Also keeps the browser's install offer (beforeinstallprompt), which can fire
+// before React starts, for the site's own install popup (InstallPrompt).
+const themeScript = `(function(){try{if(localStorage.getItem('theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__installPrompt=e;window.dispatchEvent(new Event('install-available'))})})()`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

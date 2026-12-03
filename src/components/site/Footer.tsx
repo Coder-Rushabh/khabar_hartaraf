@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { getCategories, getMenu, getSettings } from "@/lib/data";
+import { getCategories, getCopyrightText, getMenu, getSettings } from "@/lib/data";
 import { SocialLinks } from "./SocialLinks";
 import { CookieSettingsButton } from "./CookieConsent";
 import { Logo } from "./Logo";
@@ -8,7 +8,12 @@ import { TRUST_PAGES } from "@/lib/trust-pages";
 import { categoryPath } from "@/lib/utils";
 
 export async function Footer() {
-  const [settings, categories, footerMenu] = await Promise.all([getSettings(), getCategories(), getMenu("footer")]);
+  const [settings, categories, footerMenu, copyright] = await Promise.all([
+    getSettings(),
+    getCategories(),
+    getMenu("footer"),
+    getCopyrightText(),
+  ]);
   return (
     <footer className="mt-12 bg-[#151515] pb-[calc(5rem+env(safe-area-inset-bottom))] text-white/80 md:pb-[env(safe-area-inset-bottom)]">
       <div className="mx-auto grid max-w-site gap-10 px-4 lg:px-6 py-12 md:grid-cols-[1.4fr_1fr_1fr]">
@@ -72,7 +77,8 @@ export async function Footer() {
       </div>
       <div className="border-t border-white/10">
         <div className="mx-auto flex max-w-site flex-col items-center justify-between gap-2 px-4 py-4 text-xs text-white/60 sm:flex-row lg:px-6">
-          <p>© {settings.site_name}. सर्वाधिकार सुरक्षित।</p>
+          {/* Admin → Site settings → Footer copyright */}
+          <p className="whitespace-pre-line text-center sm:text-left">{copyright}</p>
           <a
             href="https://www.aisegment.me/"
             target="_blank"

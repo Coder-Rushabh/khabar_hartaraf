@@ -1,5 +1,6 @@
 import { SITE_URL } from "./supabase/env";
-import type { SiteSettings } from "./types";
+import type { Author, SiteSettings } from "./types";
+import { authorPath } from "./utils";
 
 /** ISO 8601 in Indian Standard Time, e.g. 2026-11-26T10:30:00+05:30 */
 export function toIST(iso: string | null | undefined) {
@@ -30,6 +31,39 @@ export function organizationSchema(s: SiteSettings) {
     ownershipFundingInfo: `${SITE_URL}/ownership`,
     masthead: `${SITE_URL}/about`,
   };
+}
+
+/** Bylines that name a desk, bureau or news agency rather than a person. */
+const ORG_BYLINE = /डेस्क|ब्यूरो|एजेंसी|भाषा|पीटीआई|एएनआई|आईएएनएस|यूएनआई|रॉयटर्स|\b(desk|bureau|agency|news service|PTI|ANI|IANS|UNI|Reuters|AFP|AP)\b/i;
+
+/** Person for an author with a profile page (used on articles and on the author page). */
+export function personSchema(a: Author) {
+  const url = `${SITE_URL}${authorPath(a.slug)}`;
+  return {
+    "@type": "Person",
+    "@id": `${url}#person`,
+    name: a.full_name ?? undefined,
+    url,
+    image: a.avatar_url ?? undefined,
+    description: a.bio ?? undefined,
+    worksFor: { "@id": `${SITE_URL}/#organization` },
+  };
+}
+
+/**
+ * NewsArticle `author`: a Person whenever a person wrote the story — linked to
+ * their author page when the byline is the author account's own name, name only
+ * when a different person's name was typed as the byline. Desks, bureaus and
+ * agencies (e.g. "खबर हरतरफ डेस्क", "PTI") are an Organization.
+ */
+export function articleAuthorSchema(byline: string, author: Author | null) {
+  if (ORG_BYLINE.test(byline.trim())) {
+    return byline.includes("डेस्क") || /desk/i.test(byline)
+      ? { "@type": "Organization", name: byline, url: SITE_URL }
+      : { "@type": "Organization", name: byline };
+  }
+  if (author && (!author.full_name || author.full_name.trim() === byline.trim())) return personSchema(author);
+  return { "@type": "Person", name: byline };
 }
 
 export function websiteSchema(s: SiteSettings) {

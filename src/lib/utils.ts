@@ -201,3 +201,33 @@ const adminDateFmt = new Intl.DateTimeFormat("en-IN", {
 export function adminDate(iso: string | null | undefined) {
   return iso ? adminDateFmt.format(new Date(iso)) : "—";
 }
+
+// ---------------------------------------------------------------------------
+
+/** Footer copyright used when Admin → Site settings leaves it empty. */
+export const DEFAULT_COPYRIGHT = "© {years} {site_name}. सर्वाधिकार सुरक्षित।";
+
+/** Current calendar year in India. */
+export function currentYearIST(now = new Date()) {
+  return Number(new Intl.DateTimeFormat("en-IN", { year: "numeric", timeZone: "Asia/Kolkata" }).format(now));
+}
+
+/**
+ * Fill the footer copyright template:
+ *   {year} → current year, {years} → "start–current" (or just current),
+ *   {site_name} → site name. Unknown placeholders are left as typed.
+ */
+export function formatCopyright(
+  template: string | null | undefined,
+  opts: { siteName: string; founded?: string | null; year: number },
+) {
+  const start = Number(opts.founded?.match(/\d{4}/)?.[0]);
+  const years = start && start < opts.year ? `${start}–${opts.year}` : String(opts.year);
+  return (template?.trim() || DEFAULT_COPYRIGHT).replace(/\{(year|years|site_name)\}/gi, (_, key: string) => {
+    switch (key.toLowerCase()) {
+      case "year": return String(opts.year);
+      case "years": return years;
+      default: return opts.siteName;
+    }
+  });
+}
