@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { OG_BASE, pageMetadata, truncateWords } from "@/lib/seo";
+import { DEFAULT_OG_IMAGE, OG_BASE, pageMetadata, truncateWords } from "@/lib/seo";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
@@ -120,9 +120,9 @@ export async function generateMetadata({ params, searchParams }: PageProps<"/[ca
       modifiedTime: toIST(a.updated_at),
       section: a.category?.name,
       tags: a.tags,
-      images: shareImage ? [{ url: shareImage, width: 1200, alt: a.image_caption || a.title }] : undefined,
+      images: shareImage ? [{ url: shareImage, width: 1200, alt: a.image_caption || a.title }] : [DEFAULT_OG_IMAGE],
     },
-    twitter: { card: "summary_large_image", images: shareImage ? [shareImage] : undefined },
+    twitter: { card: "summary_large_image", images: shareImage ? [shareImage] : [DEFAULT_OG_IMAGE.url] },
     robots: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 },
   };
 }

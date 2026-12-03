@@ -33,4 +33,16 @@ export function capCookie<T extends { maxAge?: number }>(options: T | undefined)
   return o;
 }
 
-export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, "");
+/** The live site. Used when NEXT_PUBLIC_SITE_URL isn't set in a production build. */
+const PRODUCTION_URL = "https://www.khabarhartaraf.in";
+
+/**
+ * Absolute base for canonical, og:url, og:image, sitemaps and feeds.
+ * NEXT_PUBLIC_* values are baked in at build time, so a production build
+ * without the variable must never fall back to localhost (that leaked
+ * localhost into og:url/og:image). Localhost is only the dev default.
+ */
+export const SITE_URL = (
+  process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
+  (process.env.NODE_ENV === "production" ? PRODUCTION_URL : "http://localhost:3000")
+).replace(/\/+$/, "");

@@ -8,13 +8,13 @@ import type { ArticleCard, Category } from "@/lib/types";
 import { articlePath, categoryPath, formatDateTime, videoPath } from "@/lib/utils";
 import { Ad } from "@/components/site/Ads";
 import { JsonLd, organizationSchema, websiteSchema } from "@/lib/schema";
-import { HOME_TITLE, OG_BASE, SITE_DESCRIPTION } from "@/lib/seo";
+import { DEFAULT_OG_IMAGE, HOME_TITLE, OG_BASE, SITE_DESCRIPTION } from "@/lib/seo";
 
 // Homepage: <title> and meta description fall back to the root layout's
 // defaults; og:title/og:description are set here so shared links match.
 // Robots (max-image-preview:large) come from the root layout.
 export const metadata: Metadata = {
-  openGraph: { ...OG_BASE, url: "/", title: HOME_TITLE, description: SITE_DESCRIPTION },
+  openGraph: { ...OG_BASE, url: "/", title: HOME_TITLE, description: SITE_DESCRIPTION, images: [DEFAULT_OG_IMAGE] },
   alternates: { canonical: "/", languages: { "hi-IN": "/" }, types: { "application/rss+xml": "/feed.xml" } },
 };
 

@@ -8,6 +8,18 @@ export const SITE_DESCRIPTION =
 /** Open Graph defaults every page shares. A page's own `openGraph` replaces the layout's, so these are repeated here. */
 export const OG_BASE = { type: "website", locale: "hi_IN", siteName: SITE_NAME } as const;
 
+/**
+ * Site-wide share image (src/app/opengraph-image.png, 1200×630). Next adds that
+ * file only where a page doesn't set its own openGraph, so pages that do must
+ * list it themselves. Resolved against metadataBase to an absolute URL.
+ */
+export const DEFAULT_OG_IMAGE = {
+  url: "/opengraph-image.png",
+  width: 1200,
+  height: 630,
+  alt: "खबर हरतरफ – हर खबर, हर तरफ से",
+};
+
 type PageMetaInput = {
   title: string;
   description: string;
@@ -27,7 +39,7 @@ export function pageMetadata({ title, description, path, alternates }: PageMetaI
     title,
     description,
     alternates: { ...alternates, canonical: path },
-    openGraph: { ...OG_BASE, url: path, title, description },
+    openGraph: { ...OG_BASE, url: path, title, description, images: [DEFAULT_OG_IMAGE] },
   };
 }
 

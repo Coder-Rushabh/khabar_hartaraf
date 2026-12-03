@@ -1,6 +1,8 @@
 "use client";
 
-const SITE = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://example.com").replace(/^https?:\/\//, "").replace(/\/$/, "");
+import { SITE_URL } from "@/lib/supabase/env";
+
+const SITE = SITE_URL.replace(/^https?:\/\//, "");
 
 /** Live preview of the Google result and the WhatsApp/Facebook card. */
 export function SeoPreview({ title, description, url, image }: { title: string; description: string; url: string; image: string }) {
