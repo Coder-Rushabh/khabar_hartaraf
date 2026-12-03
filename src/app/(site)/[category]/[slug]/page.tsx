@@ -207,7 +207,7 @@ async function ArticleView({ article, path }: { article: Article; path: string }
     correction: corrections.map((c) => ({ "@type": "CorrectionComment", text: c.body, datePublished: toIST(c.created_at) })),
   };
   // H2/H3 get ids + a table of contents; links get the DoFollow/NoFollow policy.
-  const toc = buildToc(applyLinkPolicy(article.content));
+  const toc = buildToc(applyLinkPolicy(article.content, { imgAlt: article.title }));
   const [bodyBefore, bodyAfter] = splitForAlsoRead(toc.html);
   const crumbs = [
     ...(article.category?.parent ? [{ name: article.category.parent.name, path: categoryPath(article.category.parent.slug) }] : []),

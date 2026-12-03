@@ -7,7 +7,7 @@ import Youtube from "@tiptap/extension-youtube";
 import { Placeholder } from "@tiptap/extensions";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
-import { groupToc } from "@/lib/toc";
+import { groupToc, tocLabel } from "@/lib/toc";
 import { socialKind } from "@/components/site/SocialEmbeds";
 import { isInternalHref, normalizeHref, type Follow } from "@/lib/link-policy";
 import { MediaPicker } from "./MediaPicker";
@@ -102,7 +102,7 @@ function EditorToc({
     editor.state.doc.descendants((node, pos) => {
       if (node.type.name !== "heading") return;
       const text = node.textContent.trim();
-      if (text) out.push({ pos, level: node.attrs.level === 3 ? 3 : 2, text });
+      if (text) out.push({ pos, level: node.attrs.level === 3 ? 3 : 2, text: tocLabel(text) });
       return false;
     });
     return out;
@@ -250,7 +250,7 @@ function Toolbar({ editor }: { editor: Editor }) {
         onClose={() => setPicker(false)}
         defaultAspect={null}
         // width/height reserve the space on the site (no layout jump while the image loads)
-        onPick={(m) => chain().setImage({ src: m.url, alt: m.alt ?? "", title: m.caption ?? undefined, width: m.width ?? undefined, height: m.height ?? undefined }).run()}
+        onPick={(m) => chain().setImage({ src: m.url, alt: m.alt || m.caption || "", title: m.caption ?? undefined, width: m.width ?? undefined, height: m.height ?? undefined }).run()}
       />
       {linkOpen && <LinkPanel editor={editor} onClose={() => setLinkOpen(false)} />}
     </div>

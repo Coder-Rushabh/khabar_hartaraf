@@ -84,13 +84,20 @@ function responsiveImg(src: string | undefined): Record<string, string> {
  * revision, can't carry scripts), re-applies the link policy, and makes
  * in-body images and embeds lazy-load so they don't compete with the cover.
  */
-export function applyLinkPolicy(html: string) {
+export function applyLinkPolicy(html: string, opts: { imgAlt?: string } = {}) {
   if (!html) return html;
+  // Every in-body image needs alt text (SEO + screen readers). Older images were
+  // inserted with alt="" when the media library had none: fall back to the
+  // image's caption (title attribute), then to the given text (the headline).
+  const altFor = (a: Record<string, string>) => a.alt?.trim() || a.title?.trim() || opts.imgAlt || a.alt || "";
   return sanitizeHtml(html, {
     ...CONTENT_POLICY,
     transformTags: {
       a: (tagName, attribs) => ({ tagName, attribs: linkAttribs(attribs) }),
-      img: (tagName, attribs) => ({ tagName, attribs: { ...attribs, ...responsiveImg(attribs.src), loading: "lazy", decoding: "async" } }),
+      img: (tagName, attribs) => ({
+        tagName,
+        attribs: { ...attribs, alt: altFor(attribs), ...responsiveImg(attribs.src), loading: "lazy", decoding: "async" },
+      }),
       iframe: (tagName, attribs) => ({ tagName, attribs: { ...attribs, loading: "lazy" } }),
     },
   });

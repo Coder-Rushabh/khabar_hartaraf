@@ -38,7 +38,31 @@ export function cropRect(img: { naturalWidth: number; naturalHeight: number }, c
   return { sx, sy, sw: w, sh: h };
 }
 
-/** Crop + auto-resize to MAX_WIDTH and encode as WebP. */
+function canvasBlob(canvas: HTMLCanvasElement, type: string, quality: number) {
+  return new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not process the image."))), type, quality),
+  );
+}
+
+/** Server-side WebP encode (sharp) for browsers that can't encode WebP themselves. */
+async function webpOnServer(canvas: HTMLCanvasElement) {
+  const jpeg = await canvasBlob(canvas, "image/jpeg", 0.92); // every browser can encode JPEG
+  const res = await fetch("/api/admin/to-webp", { method: "POST", body: jpeg, headers: { "Content-Type": "image/jpeg" } });
+  if (!res.ok) throw new Error((await res.text().catch(() => "")) || `Could not convert the image to WebP (${res.status}).`);
+  const blob = await res.blob();
+  return {
+    blob: blob.type === "image/webp" ? blob : new Blob([blob], { type: "image/webp" }),
+    width: Number(res.headers.get("X-Image-Width")) || canvas.width,
+    height: Number(res.headers.get("X-Image-Height")) || canvas.height,
+  };
+}
+
+/**
+ * Crop + auto-resize to MAX_WIDTH and encode as WebP — whatever the source
+ * format (JPG, PNG, GIF, AVIF, WebP). Browsers that can't encode WebP from a
+ * canvas (Safari silently returns PNG) are converted on the server instead,
+ * so the stored file is always a real WebP.
+ */
 export async function renderCropped(img: HTMLImageElement, crop: Crop) {
   const { sx, sy, sw, sh } = cropRect(img, crop);
   const scale = Math.min(1, MAX_WIDTH / sw);
@@ -50,10 +74,9 @@ export async function renderCropped(img: HTMLImageElement, crop: Crop) {
   const ctx = canvas.getContext("2d")!;
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, sx, sy, sw, sh, 0, 0, width, height);
-  const blob = await new Promise<Blob>((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not process the image."))), "image/webp", 0.82),
-  );
-  return { blob, width, height };
+  const blob = await canvasBlob(canvas, "image/webp", 0.82);
+  if (blob.type === "image/webp") return { blob, width, height };
+  return webpOnServer(canvas);
 }
 
 /** Year/month folder in IST + a descriptive name: 2026/11/delhi-rain-traffic-1a2b3c.webp (helps image SEO). */

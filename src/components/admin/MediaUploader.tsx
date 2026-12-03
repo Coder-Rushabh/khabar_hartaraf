@@ -185,7 +185,7 @@ export function MediaUploader({ onDone, defaultAspect = 16 / 9 }: { onDone: (m: 
         <label className="flex min-h-40 cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-line bg-page p-6 text-center hover:border-brand">
           <span className="text-3xl" aria-hidden>🖼</span>
           <span className="font-semibold">Choose an image to upload</span>
-          <span className="text-xs text-muted">JPG, PNG or WebP · it will be cropped, resized to max {MAX_WIDTH}px and saved as WebP</span>
+          <span className="text-xs text-muted">JPG, PNG, WebP, GIF or AVIF · it will be cropped, resized to max {MAX_WIDTH}px and saved as WebP</span>
           <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" hidden onChange={(e) => pick(e.target.files?.[0])} />
         </label>
         {error && <p className="mt-2 text-sm text-red-600">{error}</p>}

@@ -36,6 +36,19 @@ function headingId(text: string) {
 }
 
 /**
+ * Number an author typed at the start of a heading ("1. ", "2) ", "1.2 - ", "३: ").
+ * The TOC adds its own 1, 1.1 … numbering, so keeping these showed "1. 1. …".
+ * Needs a separator after the number, so "2026 में चुनाव" or "5G सेवा" stay intact.
+ */
+const LEADING_NUMBER = /^\(?[0-9०-९]{1,2}(?:\.[0-9०-९]{1,2})*\s*[.):\-–—]\s*(?=\S)/;
+
+/** Heading text as shown in the TOC: without the author's own leading number. */
+export function tocLabel(text: string) {
+  const label = text.replace(LEADING_NUMBER, "").trim();
+  return label || text;
+}
+
+/**
  * Nest H3s under the H2 before them (an H3 before any H2 stands on its own).
  * Shared by the public TOC and the editor's preview so numbering matches.
  */
@@ -64,7 +77,7 @@ export function buildToc(html: string): { html: string; items: TocItem[] } {
       used.set(id, n + 1);
       if (n > 0) id = `${id}-${n + 1}`;
     }
-    items.push({ id, text, level: lvl === "2" ? 2 : 3 });
+    items.push({ id, text: tocLabel(text), level: lvl === "2" ? 2 : 3 });
     return existing ? match : `<h${lvl}${attrs} id="${id}">${inner}</h${lvl}>`;
   });
 
