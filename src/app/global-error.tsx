@@ -4,7 +4,7 @@
 export default function GlobalError({ unstable_retry }: { error: Error & { digest?: string }; unstable_retry: () => void }) {
   return (
     <html lang="hi">
-      <body style={{ margin: 0, fontFamily: "system-ui, 'Nirmala UI', sans-serif", background: "#f4f4f5", color: "#18181b" }}>
+      <body style={{ margin: 0, fontFamily: "'Noto Sans Devanagari', 'Nirmala UI', system-ui, sans-serif", background: "#f4f4f5", color: "#18181b" }}>
         <title>कुछ गड़बड़ हो गई | खबर हरतरफ</title>
         <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24, textAlign: "center" }}>
           <div>

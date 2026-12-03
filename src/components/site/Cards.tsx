@@ -124,19 +124,36 @@ export function OverlayCard({
 }
 
 /** Image on top, then headline, short summary and "पूरी खबर पढ़ें". */
-export function GridCard({ article, showExcerpt = true }: { article: Card; showExcerpt?: boolean }) {
+export function GridCard({
+  article,
+  showExcerpt = true,
+  tone = "light",
+}: {
+  article: Card;
+  showExcerpt?: boolean;
+  /** "dark" = on a dark / brand-red panel (e.g. the homepage "स्पेशल" block). */
+  tone?: "light" | "dark";
+}) {
+  const dark = tone === "dark";
   return (
     <Link href={href(article)} className="group flex h-full flex-col">
       {/* 1 column on phones, 2 on tablets, up to 4 on desktop */}
       <Cover article={article} sizes="(min-width: 1280px) 400px, (min-width: 640px) 50vw, 100vw" className="aspect-video rounded-md" />
       <div className="flex flex-1 flex-col pt-2.5">
-        <CategoryTag article={article} className="self-start" />
-        <h3 className="mt-1.5 line-clamp-3 font-bold leading-snug group-hover:text-brand">{article.title}</h3>
-        {showExcerpt && article.excerpt && <p className="mt-1 line-clamp-2 text-sm text-muted">{article.excerpt}</p>}
-        <time dateTime={article.published_at ?? undefined} className="mt-1 block text-xs text-muted">{formatDate(article.published_at)}</time>
+        {/* White outline keeps a red/dark category colour visible on the red panel */}
+        <CategoryTag article={article} className={cn("self-start", dark && "ring-1 ring-white/80")} />
+        <h3 className={cn("mt-1.5 line-clamp-3 font-bold leading-snug", dark ? "text-white group-hover:text-accent" : "group-hover:text-brand")}>
+          {article.title}
+        </h3>
+        {showExcerpt && article.excerpt && (
+          <p className={cn("mt-1 line-clamp-2 text-sm", dark ? "text-white/85" : "text-muted")}>{article.excerpt}</p>
+        )}
+        <time dateTime={article.published_at ?? undefined} className={cn("mt-1 block text-xs", dark ? "text-white/80" : "text-muted")}>
+          {formatDate(article.published_at)}
+        </time>
         {/* mt-auto lines the buttons up across a row of cards */}
         <div className="mt-auto pt-3">
-          <ReadFull />
+          <ReadFull variant={dark ? "light" : "button"} />
         </div>
       </div>
     </Link>

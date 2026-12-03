@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { signOut } from "../actions";
@@ -10,10 +11,12 @@ export const metadata: Metadata = { title: "Log in" };
 export default function LoginPage(props: PageProps<"/admin/login">) {
   const configured = Boolean(getSupabaseEnv());
   return (
-    <div className="grid min-h-dvh place-items-center px-4">
-      <div className="w-full max-w-sm rounded-xl bg-surface p-7 shadow-lg">
-        <div className="flex justify-center"><Logo priority className="h-12" alt="Khabar Hartaraf" /></div>
-        <p className="mb-6 mt-2 text-center text-sm text-muted">Sign in to the admin panel</p>
+    // Centered both ways; on short screens (landscape phones) the card scrolls instead of clipping.
+    <main className="flex min-h-dvh flex-col items-center justify-center px-4 py-10 sm:px-6">
+      <div className="w-full max-w-sm rounded-2xl border border-line bg-surface p-6 shadow-xl shadow-black/5 sm:max-w-md sm:p-9">
+        <div className="flex justify-center"><Logo priority className="h-12 sm:h-14" alt="Khabar Hartaraf" /></div>
+        <h1 className="mt-6 text-center text-xl font-bold">Admin login</h1>
+        <p className="mb-7 mt-1 text-center text-sm text-muted">Sign in to manage stories and site settings</p>
         {configured ? (
           <Suspense fallback={<LoginForm />}>
             <LoginBody searchParams={props.searchParams} />
@@ -25,7 +28,8 @@ export default function LoginPage(props: PageProps<"/admin/login">) {
           </p>
         )}
       </div>
-    </div>
+      <Link href="/" className="mt-6 inline-flex min-h-11 items-center text-sm text-muted hover:text-ink">← Back to Khabar Hartaraf</Link>
+    </main>
   );
 }
 

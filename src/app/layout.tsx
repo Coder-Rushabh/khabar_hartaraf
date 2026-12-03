@@ -1,20 +1,16 @@
 import type { Metadata, Viewport } from "next";
-import localFont from "next/font/local";
+import { Noto_Sans_Devanagari } from "next/font/google";
 import { SITE_URL } from "@/lib/supabase/env";
 import { HOME_TITLE, OG_BASE, SITE_DESCRIPTION, SITE_NAME } from "@/lib/seo";
 import "./globals.css";
 
-// Brand font: Poppins (Devanagari + Latin), self-hosted. SIL OFL — see src/fonts/OFL-Poppins.txt.
-// Subset to Devanagari + Latin + ₹, WOFF2. Weights 400–800; browsers fetch only what a page uses.
-const poppins = localFont({
-  src: [
-    { path: "../fonts/Poppins-Regular.woff2", weight: "400", style: "normal" },
-    { path: "../fonts/Poppins-Medium.woff2", weight: "500", style: "normal" },
-    { path: "../fonts/Poppins-SemiBold.woff2", weight: "600", style: "normal" },
-    { path: "../fonts/Poppins-Bold.woff2", weight: "700", style: "normal" },
-    { path: "../fonts/Poppins-ExtraBold.woff2", weight: "800", style: "normal" },
-  ],
-  variable: "--font-poppins",
+// Site font: Noto Sans Devanagari (Hindi + Latin), SIL OFL. next/font downloads it
+// at build time and serves it from our own domain: no request to Google at runtime.
+// Variable font = one file per script covering every weight; the browser fetches
+// the Latin file only for pages with English text (unicode-range).
+const noto = Noto_Sans_Devanagari({
+  subsets: ["devanagari", "latin"],
+  variable: "--font-noto-devanagari",
   display: "swap",
   fallback: ["Nirmala UI", "Mangal", "system-ui", "sans-serif"],
 });
@@ -48,7 +44,7 @@ const themeScript = `(function(){try{if(localStorage.getItem('theme')==='dark')d
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="hi" className={`${poppins.variable} antialiased`} suppressHydrationWarning>
+    <html lang="hi" className={`${noto.variable} antialiased`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>

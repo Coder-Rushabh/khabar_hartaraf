@@ -241,7 +241,7 @@ async function ArticleView({ article, path }: { article: Article; path: string }
           )}
         </nav>
 
-        <h1 className="text-[1.6rem] font-extrabold leading-snug sm:text-4xl sm:leading-tight">{article.title}</h1>
+        <h1 className="text-[1.6rem] font-extrabold leading-snug sm:text-4xl">{article.title}</h1>
         {article.excerpt && <p className="mt-3 text-lg font-medium leading-relaxed text-muted">{article.excerpt}</p>}
 
         {/* Byline */}

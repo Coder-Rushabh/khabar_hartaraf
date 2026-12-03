@@ -105,9 +105,7 @@ export default async function HomePage() {
           </h2>
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {special.map((a) => (
-              <div key={a.id} className="[&_h3]:text-white [&_time]:text-white/70">
-                <GridCard article={a} />
-              </div>
+              <GridCard key={a.id} article={a} tone="dark" />
             ))}
           </div>
         </section>
