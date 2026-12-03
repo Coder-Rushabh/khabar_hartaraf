@@ -66,10 +66,18 @@ export function ViewTracker({ articleId }: { articleId: string }) {
   return null;
 }
 
-export function ShareBar({ title, path }: { title: string; path: string }) {
+/**
+ * Share buttons. `hashtags` are the story's social-media hashtags (not website
+ * tags): added to the WhatsApp / X / Telegram caption, and the first one to
+ * Facebook (which takes a single hashtag).
+ */
+export function ShareBar({ title, path, hashtags = [] }: { title: string; path: string; hashtags?: string[] }) {
   const [copied, setCopied] = useState(false);
   const url = () => new URL(path, window.location.origin).toString();
-  const text = () => encodeURIComponent(`${title}
+  const tagLine = hashtags.map((h) => `#${h}`).join(" ");
+  const caption = tagLine ? `${title}
+${tagLine}` : title;
+  const text = () => encodeURIComponent(`${caption}
 ${url()}`);
   const go = (href: string) => window.open(href, "_blank", "noopener,noreferrer");
 
@@ -90,13 +98,13 @@ ${url()}`);
       <button type="button" aria-label="WhatsApp पर शेयर करें" className={`${btn} bg-[#15803d]`} onClick={() => go(`https://wa.me/?text=${text()}`)}>
         <WhatsappIcon width={22} height={22} />
       </button>
-      <button type="button" aria-label="Facebook पर शेयर करें" className={`${btn} bg-[#1877f2]`} onClick={() => go(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url())}`)}>
+      <button type="button" aria-label="Facebook पर शेयर करें" className={`${btn} bg-[#1877f2]`} onClick={() => go(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url())}${hashtags[0] ? `&hashtag=${encodeURIComponent(`#${hashtags[0]}`)}` : ""}`)}>
         <FacebookIcon width={20} height={20} />
       </button>
       <button type="button" aria-label="X पर शेयर करें" className={`${btn} bg-black`} onClick={() => go(`https://x.com/intent/post?text=${text()}`)}>
         <XIcon width={18} height={18} />
       </button>
-      <button type="button" aria-label="Telegram पर शेयर करें" className={`${btn} bg-[#229ed9]`} onClick={() => go(`https://t.me/share/url?url=${encodeURIComponent(url())}&text=${encodeURIComponent(title)}`)}>
+      <button type="button" aria-label="Telegram पर शेयर करें" className={`${btn} bg-[#229ed9]`} onClick={() => go(`https://t.me/share/url?url=${encodeURIComponent(url())}&text=${encodeURIComponent(caption)}`)}>
         <TelegramIcon width={20} height={20} />
       </button>
       <button type="button" onClick={copy} aria-live="polite" className="inline-flex h-11 items-center gap-1.5 rounded-full border border-line px-4 text-sm font-semibold hover:border-brand">

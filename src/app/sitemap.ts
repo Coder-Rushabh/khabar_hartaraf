@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { getAuthors, getCategories, getPages, getSettings, getSitemapEntries, getTagCounts, getVideos } from "@/lib/data";
+import { getAuthors, getCategories, getPages, getSettings, getSitemapEntries, getTagCounts, getTags, getVideos, tagIndexable } from "@/lib/data";
 import { SITE_URL } from "@/lib/supabase/env";
 import { TRUST_PAGES } from "@/lib/trust-pages";
 import { toIST } from "@/lib/schema";
@@ -23,7 +23,7 @@ const lastMod = (at: string | null | undefined) => (at ? { lastModified: toIST(a
  * created). Static pages use their last save, or the last Site-settings save.
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [articles, categories, authors, videos, tags, pages, settings] = await Promise.all([
+  const [articles, categories, authors, videos, tags, pages, settings, tagMeta] = await Promise.all([
     getSitemapEntries(),
     getCategories(),
     getAuthors(),
@@ -31,7 +31,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     getTagCounts(),
     getPages(),
     getSettings(),
+    getTags(),
   ]);
+  const tagBySlug = new Map(tagMeta.map((t) => [t.slug, t]));
   const byId = new Map(categories.map((c) => [c.id, c]));
   const u = (path: string) => `${SITE_URL}${encodeURI(path)}`;
 
@@ -70,7 +72,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }),
     ...articles.map((a) => ({ url: u(articlePath(a)), lastModified: toIST(a.updated_at), priority: 0.7 })),
     ...tags
-      .filter((t) => t.count >= 2)
+      .filter((t) => tagIndexable(tagBySlug.get(t.tag), t.count)) // only topic pages that are indexed
       .map((t) => ({ url: u(topicPath(t.tag)), ...lastMod(byTag.get(t.tag)), changeFrequency: "daily" as const, priority: 0.5 })),
     ...authors.map((a) => ({ url: u(authorPath(a.slug)), ...lastMod(byAuthor.get(a.id)), changeFrequency: "weekly" as const, priority: 0.4 })),
     ...videos.map((v) => ({ url: u(videoPath(v.slug)), lastModified: toIST(v.created_at), priority: 0.5 })),

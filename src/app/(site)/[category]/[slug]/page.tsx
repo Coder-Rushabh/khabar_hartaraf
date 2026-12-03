@@ -7,7 +7,9 @@ import {
   getArticleNotes,
   getArticleBySlug,
   getArticleByNumber,
+  getAlsoRead,
   getAuthorById,
+  getImageVariants,
   getCategoryPage,
   getLatest,
   getMostViewed,
@@ -15,8 +17,10 @@ import {
   getRedirect,
   getSettings,
   getRelated,
+  getTags,
+  tagLabel,
 } from "@/lib/data";
-import { GridCard, ListCard, NumberedItem, SectionHeader } from "@/components/site/Cards";
+import { AvifPicture, GridCard, ListCard, NumberedItem, SectionHeader } from "@/components/site/Cards";
 import { CategoryListing } from "@/components/site/CategoryListing";
 import { ShareBar, ViewTracker } from "@/components/site/ClientBits";
 import { pageParam } from "@/components/site/Pagination";
@@ -24,7 +28,7 @@ import { SocialEmbeds } from "@/components/site/SocialEmbeds";
 import { Ad } from "@/components/site/Ads";
 import { JsonLd, LOGO, articleAuthorSchema, breadcrumbSchema, toIST } from "@/lib/schema";
 import { SITE_URL } from "@/lib/supabase/env";
-import { applyLinkPolicy } from "@/lib/links";
+import { applyLinkPolicy, bodyImageUrls } from "@/lib/links";
 import { buildToc } from "@/lib/toc";
 import { TableOfContents } from "@/components/site/TableOfContents";
 import { AlsoRead } from "@/components/site/AlsoRead";
@@ -102,6 +106,7 @@ export async function generateMetadata({ params, searchParams }: PageProps<"/[ca
   }
 
   const a = r.article;
+  const tagList = await getTags();
   const description = a.seo_description || a.excerpt || truncateWords(stripHtml(a.content), 160);
   const url = articlePath(a);
   const shareImage = a.og_image_url || a.cover_image_url;
@@ -119,7 +124,7 @@ export async function generateMetadata({ params, searchParams }: PageProps<"/[ca
       publishedTime: toIST(a.published_at),
       modifiedTime: toIST(a.updated_at),
       section: a.category?.name,
-      tags: a.tags,
+      tags: a.tags.map((t) => tagLabel(t, tagList)),
       images: shareImage ? [{ url: shareImage, width: 1200, alt: a.image_caption || a.title }] : [DEFAULT_OG_IMAGE],
     },
     twitter: { card: "summary_large_image", images: shareImage ? [shareImage] : [DEFAULT_OG_IMAGE.url] },
@@ -151,25 +156,25 @@ export default async function Page({ params, searchParams }: PageProps<"/[catego
 }
 
 async function ArticleView({ article, path }: { article: Article; path: string }) {
-  const [mostViewed, latestAll, settings, author, readNext, notes] = await Promise.all([
+  const [mostViewed, latestAll, settings, author, readNext, notes, tagList] = await Promise.all([
     getMostViewed(8),
     getLatest(8),
     getSettings(),
     getAuthorById(article.author_id),
     getReadNext(article.published_at, article.id),
     getArticleNotes(article.id),
+    getTags(),
   ]);
   // Never repeat the current story, or the "आगे पढ़ें" story shown near the end.
   const skip = [article.id, ...(readNext ? [readNext.id] : [])];
-  const recs = await getRelated({ id: article.id, category_id: article.category_id, tags: article.tags }, 8, skip);
-  // "यह भी पढ़ें": the 2 best matches, topped up with the latest stories if the
-  // category/tags don't have enough, so every article gets two.
-  const alsoRead = recs.slice(0, 2);
-  if (alsoRead.length < 2) {
-    const fill = (await getLatest(6)).filter((a) => !skip.includes(a.id) && !recs.some((r) => r.id === a.id));
-    alsoRead.push(...fill.slice(0, 2 - alsoRead.length));
-  }
-  const related = recs.slice(2, 8);
+  // "यह भी पढ़ें": the 3 newest stories from the same category (inside the body).
+  const alsoRead = await getAlsoRead({ id: article.id, category_id: article.category_id }, 3, skip);
+  // "संबंधित खबरें" at the end: tag/category matches not already suggested above.
+  const related = await getRelated(
+    { id: article.id, category_id: article.category_id, tags: article.tags },
+    6,
+    [...skip, ...alsoRead.map((a) => a.id)],
+  );
   // Most-read stories (never the one being read) and the newest ones for the sidebar.
   const trendingHere = mostViewed.filter((a) => a.id !== article.id).slice(0, 4);
   const latestSide = latestAll.filter((a) => a.id !== article.id).slice(0, 6);
@@ -193,7 +198,7 @@ async function ArticleView({ article, path }: { article: Article; path: string }
     dateModified: toIST(article.updated_at),
     inLanguage: "hi-IN",
     articleSection: article.category?.name,
-    keywords: tags.join(", "),
+    keywords: tags.map((t) => tagLabel(t, tagList)).join(", "),
     mainEntityOfPage: `${SITE_URL}${path}`,
     author: articleAuthorSchema(byline, author),
     publisher: {
@@ -206,7 +211,9 @@ async function ArticleView({ article, path }: { article: Article; path: string }
     correction: corrections.map((c) => ({ "@type": "CorrectionComment", text: c.body, datePublished: toIST(c.created_at) })),
   };
   // H2/H3 get ids + a table of contents; links get the DoFollow/NoFollow policy.
-  const toc = buildToc(applyLinkPolicy(article.content, { imgAlt: article.title }));
+  // In-body images with stored AVIF copies are served as <picture> (AVIF + original fallback).
+  const avif = await getImageVariants(bodyImageUrls(article.content));
+  const toc = buildToc(applyLinkPolicy(article.content, { imgAlt: article.title, avif }));
   const [bodyBefore, bodyAfter] = splitForAlsoRead(toc.html);
   const crumbs = [
     ...(article.category?.parent ? [{ name: article.category.parent.name, path: categoryPath(article.category.parent.slug) }] : []),
@@ -263,7 +270,7 @@ async function ArticleView({ article, path }: { article: Article; path: string }
               </p>
             </div>
           </div>
-          <ShareBar title={article.title} path={path} />
+          <ShareBar title={article.title} path={path} hashtags={article.social_hashtags} />
         </div>
 
         {article.ai_assisted && (
@@ -287,6 +294,7 @@ async function ArticleView({ article, path }: { article: Article; path: string }
           <figure key={article.id} className="-mx-4 mt-5 sm:mx-0">
             {/* "article-hero": the card image tapped on the previous page morphs into this one */}
             <div data-vt-hero style={{ viewTransitionName: "article-hero" }} className="relative aspect-video overflow-hidden bg-line sm:rounded-lg">
+              <AvifPicture srcset={article.cover_avif} sizes="(min-width: 1024px) 860px, 100vw">
               <Image
                 src={article.cover_image_url}
                 alt={article.image_caption || article.title}
@@ -299,6 +307,7 @@ async function ArticleView({ article, path }: { article: Article; path: string }
                 sizes="(min-width: 1024px) 860px, 100vw"
                 className="object-cover"
               />
+              </AvifPicture>
             </div>
             {(article.image_caption || article.image_credit) && (
               <figcaption className="mt-1.5 px-4 text-sm text-muted sm:px-0">
@@ -340,7 +349,7 @@ async function ArticleView({ article, path }: { article: Article; path: string }
           <div className="mt-8 flex flex-wrap gap-2">
             {tags.map((t) => (
               <Link key={t} href={topicPath(t)} className="inline-flex min-h-11 items-center rounded-full border border-line px-4 text-sm hover:border-brand hover:text-brand">
-                #{t}
+                {tagLabel(t, tagList)}
               </Link>
             ))}
           </div>
@@ -348,7 +357,7 @@ async function ArticleView({ article, path }: { article: Article; path: string }
 
         <div className="mt-6 sm:hidden">
           <p className="mb-2 text-sm font-semibold">यह खबर शेयर करें</p>
-          <ShareBar title={article.title} path={path} />
+          <ShareBar title={article.title} path={path} hashtags={article.social_hashtags} />
         </div>
 
         {author && (

@@ -39,7 +39,8 @@ const adminHeaders = [
       `img-src 'self' data: blob: https:${isProd ? "" : " http://127.0.0.1:* http://localhost:*"}`,
       "font-src 'self' data:",
       `connect-src 'self' https: ${isProd ? "" : "http://127.0.0.1:* http://localhost:* ws:"}`.trim(),
-      "frame-src https://www.youtube.com https://www.youtube-nocookie.com",
+      // Editor previews of embeds; keep in sync with EMBED_FRAME_HOSTS in src/lib/embeds.ts.
+      "frame-src https://www.youtube.com https://www.youtube-nocookie.com https://platform.twitter.com https://www.instagram.com https://www.facebook.com https://www.threads.net https://www.threads.com https://player.vimeo.com https://www.dailymotion.com",
       "frame-ancestors 'none'",
       "base-uri 'self'",
       "object-src 'none'",

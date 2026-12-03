@@ -42,6 +42,8 @@ const CONTENT_POLICY: sanitizeHtml.IOptions = {
     img: ["src", "srcset", "sizes", "alt", "title", "width", "height", "loading", "decoding"],
     iframe: ["src", "title", "allow", "allowfullscreen", "frameborder", "width", "height", "loading"],
     div: ["data-youtube-video"],
+    // Embed link paragraphs (lib/embeds.ts); the site turns them into players.
+    p: ["data-embed"],
   },
   allowedSchemes: ["https", "http", "mailto", "tel"],
   allowedSchemesByTag: { img: ["https", "http"], iframe: ["https"] },
@@ -84,13 +86,13 @@ function responsiveImg(src: string | undefined): Record<string, string> {
  * revision, can't carry scripts), re-applies the link policy, and makes
  * in-body images and embeds lazy-load so they don't compete with the cover.
  */
-export function applyLinkPolicy(html: string, opts: { imgAlt?: string } = {}) {
+export function applyLinkPolicy(html: string, opts: { imgAlt?: string; avif?: Record<string, string> } = {}) {
   if (!html) return html;
   // Every in-body image needs alt text (SEO + screen readers). Older images were
   // inserted with alt="" when the media library had none: fall back to the
   // image's caption (title attribute), then to the given text (the headline).
   const altFor = (a: Record<string, string>) => a.alt?.trim() || a.title?.trim() || opts.imgAlt || a.alt || "";
-  return sanitizeHtml(html, {
+  const out = sanitizeHtml(html, {
     ...CONTENT_POLICY,
     transformTags: {
       a: (tagName, attribs) => ({ tagName, attribs: linkAttribs(attribs) }),
@@ -100,5 +102,41 @@ export function applyLinkPolicy(html: string, opts: { imgAlt?: string } = {}) {
       }),
       iframe: (tagName, attribs) => ({ tagName, attribs: { ...attribs, loading: "lazy" } }),
     },
+  });
+  return opts.avif && Object.keys(opts.avif).length ? withAvifSources(out, opts.avif) : out;
+}
+
+/** Original image URLs used in story HTML (to look up their stored AVIF copies). */
+export function bodyImageUrls(html: string): string[] {
+  const urls = new Set<string>();
+  for (const m of html.matchAll(/<img\b[^>]*?\bsrc="([^"]+)"/gi)) urls.add(m[1].replace(/&amp;/g, "&"));
+  return [...urls];
+}
+
+const escAttr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+
+/**
+ * Wraps each in-body <img> that has stored AVIF copies in a <picture> with an
+ * AVIF <source>. Runs on already-sanitized output; the original stays as the
+ * <img> fallback. `avif` maps original URL → srcset.
+ */
+function withAvifSources(html: string, avif: Record<string, string>) {
+  return html.replace(/<img\b[^>]*>/gi, (img) => {
+    const src = img.match(/\bsrc="([^"]+)"/)?.[1]?.replace(/&amp;/g, "&");
+    if (!src) return img;
+    // Optimizer URL (/_next/image?url=…) → the original it points at.
+    const viaOptimizer = src.match(/^\/_next\/image\?url=([^&]+)/);
+    let original = src;
+    if (viaOptimizer) {
+      try {
+        original = decodeURIComponent(viaOptimizer[1]);
+      } catch {
+        return img;
+      }
+    }
+    const srcset = avif[original];
+    if (!srcset) return img;
+    const sizes = img.match(/\bsizes="([^"]+)"/)?.[1] ?? "(min-width: 1024px) 860px, 100vw";
+    return `<picture><source type="image/avif" srcset="${escAttr(srcset)}" sizes="${sizes}">${img}</picture>`;
   });
 }

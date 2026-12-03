@@ -1,8 +1,8 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { createPublicClient } from "./supabase/public";
-import { currentYearIST, formatCopyright } from "./utils";
-import type { AdSlotRow, Article, ArticleCard, ArticleNote, Author, Category, MenuItem, SiteSettings, StaticPage, Video } from "./types";
+import { articlePath, currentYearIST, formatCopyright } from "./utils";
+import type { AdSlotRow, Article, BreakingItem, ArticleCard, ArticleNote, Author, Category, MenuItem, SiteSettings, StaticPage, Tag, Video } from "./types";
 
 /**
  * Public, cached reads. Every function is tagged "content" so the admin panel
@@ -62,14 +62,45 @@ function asCards(rows: unknown): ArticleCard[] {
  * inside each cached read, so it is cached with it. If the table doesn't exist
  * yet, cards simply have no preview.
  */
-async function withBlur<T extends { cover_image_url: string | null; cover_blur?: string | null }>(items: T[]): Promise<T[]> {
+async function withBlur<T extends { cover_image_url: string | null; cover_blur?: string | null; cover_avif?: string | null }>(
+  items: T[],
+): Promise<T[]> {
   const urls = [...new Set(items.map((a) => a.cover_image_url).filter((u): u is string => !!u))];
   const db = urls.length ? createPublicClient() : null;
   if (!db) return items;
-  const { data, error } = await db.from("news_image_placeholders").select("url,data_url").in("url", urls);
-  if (error || !data?.length) return items;
-  const map = new Map((data as { url: string; data_url: string }[]).map((r) => [r.url, r.data_url]));
-  return items.map((a) => (a.cover_image_url && map.has(a.cover_image_url) ? { ...a, cover_blur: map.get(a.cover_image_url) } : a));
+  // Blurred previews and stored AVIF copies (each table may not exist yet).
+  const [blur, avif] = await Promise.all([
+    db.from("news_image_placeholders").select("url,data_url").in("url", urls),
+    getImageVariants(urls),
+  ]);
+  const rows = (blur.error ? null : blur.data) as { url: string; data_url: string }[] | null;
+  const blurs = new Map((rows ?? []).map((r) => [r.url, r.data_url]));
+  return items.map((a) => {
+    const u = a.cover_image_url;
+    if (!u || (!blurs.has(u) && !avif[u])) return a;
+    return { ...a, ...(blurs.has(u) ? { cover_blur: blurs.get(u) } : {}), ...(avif[u] ? { cover_avif: avif[u] } : {}) };
+  });
+}
+
+/**
+ * Stored AVIF copies (Admin → Media library → AVIF converter) for these image
+ * URLs, as srcset strings keyed by the original URL. Empty if none / the table
+ * doesn't exist yet.
+ */
+export async function getImageVariants(urls: string[]): Promise<Record<string, string>> {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("minutes");
+  const map: Record<string, string> = {};
+  const db = urls.length ? createPublicClient() : null;
+  if (!db) return map;
+  const { data, error } = await db.from("news_image_variants").select("url,avif").in("url", urls.slice(0, 200));
+  if (error) return map;
+  for (const r of (data as { url: string; avif: { w: number; url: string }[] }[] | null) ?? []) {
+    const srcset = (r.avif ?? []).map((c) => `${c.url} ${c.w}w`).join(", ");
+    if (srcset) map[r.url] = srcset;
+  }
+  return map;
 }
 
 const cards = (rows: unknown) => withBlur(asCards(rows));
@@ -166,6 +197,39 @@ export async function getFlagged(flag: Flag, limit = 6): Promise<ArticleCard[]> 
   if (flag === "is_featured") q = q.order("featured_rank", { ascending: true, nullsFirst: false });
   const { data } = await q.order("published_at", { ascending: false }).limit(limit);
   return cards(data);
+}
+
+export type TickerItem = { key: string; text: string; href: string | null };
+
+/**
+ * The homepage breaking-news ticker: headlines from Admin → Homepage (in their
+ * order, skipping hidden / expired ones), then stories marked "Breaking news
+ * strip". Cached for minutes so expired headlines drop off on their own.
+ */
+export async function getBreakingTicker(): Promise<TickerItem[]> {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("minutes");
+  const db = createPublicClient();
+  const [manual, stories] = await Promise.all([
+    db
+      ? db
+          .from("news_breaking_items")
+          .select("id,text,url,expires_at")
+          .eq("is_active", true)
+          .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
+          .order("sort_order")
+          .order("created_at", { ascending: false })
+          .limit(20)
+      : null,
+    getFlagged("is_breaking", 8),
+  ]);
+  // Table missing (migration not run yet) → just the flagged stories.
+  const rows = (manual?.data as Pick<BreakingItem, "id" | "text" | "url">[] | null) ?? [];
+  return [
+    ...rows.map((r) => ({ key: r.id, text: r.text, href: r.url })),
+    ...stories.map((a) => ({ key: a.id, text: a.title, href: articlePath(a) })),
+  ];
 }
 
 /** Most read in the last `days` days (trending). */
@@ -346,6 +410,53 @@ export async function getRelated(
   scored.sort((a, b) => b.score - a.score || (b.r.published_at ?? "").localeCompare(a.r.published_at ?? ""));
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   return withBlur(scored.slice(0, limit).map(({ r: { tags: _t, category_id: _c, ...card } }) => card));
+}
+
+/**
+ * "यह भी पढ़ें": the newest live stories from the same category, never the
+ * current one or any id in `excludeIds`. If the category is too small, it is
+ * topped up from the same section (parent + sibling categories), then from the
+ * newest stories site-wide, so every article gets `limit` suggestions.
+ */
+export async function getAlsoRead(
+  article: { id: string; category_id: string | null },
+  limit = 3,
+  excludeIds: string[] = [],
+): Promise<ArticleCard[]> {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("minutes");
+  const db = createPublicClient();
+  if (!db) return [];
+
+  const exclude = new Set([article.id, ...excludeIds]);
+  const picked = new Map<string, ArticleCard>();
+  const take = (rows: unknown) => {
+    for (const r of asCards(rows)) {
+      if (picked.size >= limit) break;
+      if (!exclude.has(r.id)) picked.set(r.id, r);
+    }
+  };
+  const newest = (categoryIds: string[] | null) => {
+    let q = published(db.from("news_articles").select(CARD_FIELDS)).neq("id", article.id);
+    if (categoryIds) q = q.in("category_id", categoryIds);
+    return q.order("published_at", { ascending: false }).limit(limit + exclude.size + picked.size);
+  };
+
+  if (article.category_id) take((await newest([article.category_id])).data);
+
+  if (picked.size < limit && article.category_id) {
+    const categories = await getCategories();
+    const parentId = categories.find((c) => c.id === article.category_id)?.parent_id ?? article.category_id;
+    const sectionIds = categories
+      .filter((c) => c.id !== article.category_id && (c.id === parentId || c.parent_id === parentId))
+      .map((c) => c.id);
+    if (sectionIds.length) take((await newest(sectionIds)).data);
+  }
+
+  if (picked.size < limit) take((await newest(null)).data);
+
+  return withBlur([...picked.values()]);
 }
 
 /** The story published just before this one ("Read next"). */
@@ -614,6 +725,37 @@ export async function getFeedItems(sectionSlug?: string, limit = 50) {
 }
 
 /** Tags in use (for topic pages in the sitemap and the admin tag manager). */
+/** A topic page with fewer stories than this is thin: kept out of Google unless an editor forces "index". */
+export const TAG_INDEX_MIN = 3;
+
+/** Whether a topic page should be indexed, from its tag's setting and story count. */
+export function tagIndexable(tag: Pick<Tag, "index_mode"> | null | undefined, count: number) {
+  if (tag?.index_mode === "noindex") return false;
+  if (tag?.index_mode === "index") return count > 0;
+  return count >= TAG_INDEX_MIN;
+}
+
+/** Every website tag (name, slug, SEO). Empty until the tags migration has run. */
+export async function getTags(): Promise<Tag[]> {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("hours");
+  const db = createPublicClient();
+  if (!db) return [];
+  const { data, error } = await db.from("news_tags").select("*").order("name").limit(10000);
+  if (error) return [];
+  return (data as Tag[] | null) ?? [];
+}
+
+export async function getTag(slug: string): Promise<Tag | null> {
+  return (await getTags()).find((t) => t.slug === slug) ?? null;
+}
+
+/** Display name of a tag slug: the editor-given name, else the slug in words. */
+export function tagLabel(slug: string, tags: Pick<Tag, "slug" | "name">[]) {
+  return tags.find((t) => t.slug === slug)?.name ?? slug.replace(/-/g, " ");
+}
+
 export async function getTagCounts(): Promise<{ tag: string; count: number }[]> {
   "use cache";
   cacheTag(CONTENT_TAG);

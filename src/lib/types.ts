@@ -50,6 +50,8 @@ export type ArticleCard = {
   cover_image_url: string | null;
   /** Tiny blurred preview (data: URL) shown while the cover loads; absent until generated. */
   cover_blur?: string | null;
+  /** srcset of pre-made AVIF copies of the cover ("url 480w, …"); absent until converted. */
+  cover_avif?: string | null;
   published_at: string | null;
   views: number;
   category: CategoryRef | null;
@@ -64,7 +66,10 @@ export type Article = ArticleCard & {
   category_id: string | null;
   author_id: string | null;
   author_name: string | null;
+  /** Website tag slugs (see Tag). */
   tags: string[];
+  /** Social-media hashtags for share captions only (without "#"); never shown on the site. Missing until the tags migration has run. */
+  social_hashtags?: string[];
   status: ArticleStatus;
   is_lead: boolean;
   is_featured: boolean;
@@ -130,6 +135,19 @@ export type ArticleNote = { id: string; kind: "update" | "correction"; body: str
 export type AdSlotRow = { key: string; name: string; size_hint: string | null; code: string | null; is_active: boolean };
 export type StaticPage = { slug: string; title: string; body: string; seo_description: string | null; is_published: boolean; updated_at: string };
 export type MenuItem = { id: string; menu: "header" | "footer"; label: string; url: string; sort_order: number; new_tab: boolean };
+/** A website tag (internal topic), separate from social-media hashtags. Page: /topic/<slug>. */
+export type Tag = {
+  slug: string;
+  name: string;
+  description: string | null;
+  seo_title: string | null;
+  seo_description: string | null;
+  /** auto: indexed once the topic has TAG_INDEX_MIN stories; index / noindex: forced by an editor. */
+  index_mode: "auto" | "index" | "noindex";
+  created_at: string;
+  updated_at: string;
+};
+
 export type MediaItem = {
   id: string; url: string; path: string; file_name: string | null; alt: string | null; caption: string | null;
   credit: string | null; width: number | null; height: number | null; bytes: number | null; created_at: string;
@@ -184,4 +202,10 @@ export type FeedItem = {
   article_id: string | null;
   research: DeskResearch | null;
   source?: Pick<FeedSource, "name" | "language"> | null;
+};
+
+/** A headline in the homepage breaking-news ticker (Admin → Homepage). */
+export type BreakingItem = {
+  id: string; text: string; url: string | null; is_active: boolean; sort_order: number;
+  expires_at: string | null; created_at: string;
 };

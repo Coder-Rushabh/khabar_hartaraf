@@ -26,6 +26,7 @@ export function Cover({
   return (
     <div data-vt-cover className={cn("relative overflow-hidden bg-line", className)}>
       {article.cover_image_url ? (
+        <AvifPicture srcset={article.cover_avif} sizes={sizes}>
         <Image
           src={article.cover_image_url}
           alt={article.title}
@@ -39,6 +40,7 @@ export function Cover({
           unoptimized={!canOptimize(article.cover_image_url)}
           className="object-cover transition duration-500 group-hover:scale-[1.04]"
         />
+        </AvifPicture>
       ) : (
         <div
           className="absolute inset-0 grid place-items-center text-2xl font-extrabold text-white/90"
@@ -48,6 +50,22 @@ export function Cover({
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Serves the pre-made AVIF copies (Admin → Media library → AVIF converter)
+ * straight from storage when the image has them; the browser falls back to the
+ * <img> inside (next/image: optimizer-served AVIF/WebP of the original) when it
+ * can't show AVIF. Without stored copies it renders the image unchanged.
+ */
+export function AvifPicture({ srcset, sizes, children }: { srcset?: string | null; sizes: string; children: React.ReactNode }) {
+  if (!srcset) return <>{children}</>;
+  return (
+    <picture>
+      <source type="image/avif" srcSet={srcset} sizes={sizes} />
+      {children}
+    </picture>
   );
 }
 

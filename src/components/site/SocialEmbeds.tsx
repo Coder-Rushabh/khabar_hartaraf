@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { useConsent } from "@/lib/consent";
+import { embedFrame, embedKind, type EmbedKind } from "@/lib/embeds";
 
 declare global {
   interface Window {
@@ -11,27 +12,14 @@ declare global {
 }
 
 /**
- * Turns a social-post link that sits alone on its own line in the article body
- * into the real embed: X/Twitter, Instagram, Facebook (posts, videos, reels)
- * and Threads. Each network's script loads only when a story has one of its
- * posts. The networks' scripts set tracking cookies, so embeds load only after
- * the reader accepts cookies; until then (and without JavaScript) the plain link
- * stays — still readable and clickable.
+ * Turns an embed link that sits alone on its own line in the article body into
+ * the real embed: X/Twitter, Instagram, Threads (official scripts), Facebook,
+ * Vimeo and Dailymotion (iframes). Providers and URL rules: lib/embeds.ts.
+ * Each network's script loads only when a story has one of its posts. The
+ * networks set tracking cookies, so embeds load only after the reader accepts
+ * cookies; until then (and without JavaScript) the plain link stays: still
+ * readable and clickable.
  */
-type Kind = "x" | "instagram" | "facebook" | "threads";
-
-export const SOCIAL_PATTERNS: Record<Kind, RegExp> = {
-  x: /^https:\/\/(www\.)?(x|twitter)\.com\/[^/]+\/status\/\d+/i,
-  instagram: /^https:\/\/(www\.)?instagram\.com\/(p|reel|reels|tv)\/[\w-]+/i,
-  facebook:
-    /^https:\/\/((www\.|m\.|web\.)?facebook\.com\/([^/]+\/(posts|videos)\/|reel\/|watch\/?\?v=|share\/[prv]\/|photo|permalink\.php)|fb\.watch\/)/i,
-  threads: /^https:\/\/(www\.)?threads\.(net|com)\/@[\w.]+\/post\/[\w-]+/i,
-};
-
-export function socialKind(url: string): Kind | null {
-  for (const k of Object.keys(SOCIAL_PATTERNS) as Kind[]) if (SOCIAL_PATTERNS[k].test(url)) return k;
-  return null;
-}
 
 function loadScript(id: string, src: string, onReady?: () => void) {
   const existing = document.getElementById(id) as HTMLScriptElement | null;
@@ -51,6 +39,17 @@ function wrap(el: HTMLElement) {
   return box;
 }
 
+function quote(className: string, attrs: Record<string, string>, href: string, text: string) {
+  const bq = document.createElement("blockquote");
+  bq.className = className;
+  for (const [k, v] of Object.entries(attrs)) bq.setAttribute(k, v);
+  const inner = document.createElement("a");
+  inner.href = href;
+  inner.textContent = text;
+  bq.appendChild(inner);
+  return wrap(bq);
+}
+
 export function SocialEmbeds({ selector = ".article-body" }: { selector?: string }) {
   const consent = useConsent();
   useEffect(() => {
@@ -61,52 +60,37 @@ export function SocialEmbeds({ selector = ".article-body" }: { selector?: string
       .flatMap((r) => Array.from(r.querySelectorAll<HTMLAnchorElement>("p > a[href]")))
       .filter((a) => a.parentElement?.textContent?.trim() === a.textContent?.trim());
 
-    const used = new Set<Kind>();
+    const used = new Set<EmbedKind>();
     for (const a of links) {
-      const kind = socialKind(a.href);
-      if (!kind) continue;
+      const kind = embedKind(a.href);
+      if (!kind || kind === "youtube") continue;
       const p = a.parentElement!;
-      const url = a.href.split("?")[0];
+      const url = kind === "facebook" ? a.href : a.href.split("?")[0];
 
       if (kind === "x") {
-        const bq = document.createElement("blockquote");
-        bq.className = "twitter-tweet";
-        bq.setAttribute("data-dnt", "true");
-        const inner = document.createElement("a");
-        inner.href = url.replace(/:\/\/(www\.)?x\.com\//, "://twitter.com/");
-        inner.textContent = url;
-        bq.appendChild(inner);
-        p.replaceWith(wrap(bq));
+        const tw = url.replace(/:\/\/(www\.|mobile\.)?x\.com\//, "://twitter.com/");
+        p.replaceWith(quote("twitter-tweet", { "data-dnt": "true" }, tw, url));
       } else if (kind === "instagram") {
-        const bq = document.createElement("blockquote");
-        bq.className = "instagram-media";
-        bq.setAttribute("data-instgrm-permalink", url.endsWith("/") ? url : `${url}/`);
-        bq.setAttribute("data-instgrm-version", "14");
-        const inner = document.createElement("a");
-        inner.href = url;
-        inner.textContent = "Instagram पर देखें";
-        bq.appendChild(inner);
-        p.replaceWith(wrap(bq));
+        const permalink = url.endsWith("/") ? url : `${url}/`;
+        p.replaceWith(quote("instagram-media", { "data-instgrm-permalink": permalink, "data-instgrm-version": "14" }, url, "Instagram पर देखें"));
       } else if (kind === "threads") {
-        const bq = document.createElement("blockquote");
-        bq.className = "text-post-media";
-        bq.setAttribute("data-text-post-permalink", url);
-        const inner = document.createElement("a");
-        inner.href = url;
-        inner.textContent = "Threads पर देखें";
-        bq.appendChild(inner);
-        p.replaceWith(wrap(bq));
+        p.replaceWith(quote("text-post-media", { "data-text-post-permalink": url }, url, "Threads पर देखें"));
       } else {
-        // Facebook: official iframe plugin — no SDK needed.
-        const isVideo = /\/(videos?|reel|watch)\b|fb\.watch/i.test(url);
+        // Facebook / Vimeo / Dailymotion: the provider's own iframe player, no SDK.
+        const frame = embedFrame(kind, url);
+        if (!frame) continue;
         const f = document.createElement("iframe");
-        f.src = `https://www.facebook.com/plugins/${isVideo ? "video" : "post"}.php?href=${encodeURIComponent(url)}&show_text=true&width=500`;
-        f.title = "Facebook पोस्ट";
+        f.src = frame.src;
+        f.title = kind === "facebook" ? "Facebook पोस्ट" : "वीडियो";
         f.loading = "lazy";
-        f.allow = "autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share";
+        f.allow = "autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share; fullscreen";
         f.setAttribute("allowfullscreen", "true");
-        f.className = isVideo ? "facebook-embed facebook-embed--video" : "facebook-embed";
-        p.replaceWith(wrap(f));
+        if (kind === "facebook") {
+          f.className = frame.vertical ? "facebook-embed facebook-embed--video" : "facebook-embed";
+          p.replaceWith(wrap(f));
+        } else {
+          p.replaceWith(f); // .article-body iframe: full width, 16:9
+        }
       }
       used.add(kind);
     }

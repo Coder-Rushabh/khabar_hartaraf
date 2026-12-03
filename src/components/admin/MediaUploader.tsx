@@ -12,6 +12,7 @@ import {
   loadImage,
   mediaPath,
   recordMedia,
+  requestAvif,
   renderCropped,
   startUpload,
   type Crop,
@@ -164,6 +165,7 @@ export function MediaUploader({ onDone, defaultAspect = 16 / 9 }: { onDone: (m: 
       });
       early.current = null; // saved: keep the file
       registerPlaceholder(item.url).catch(() => {}); // blurred preview, in the background
+      void requestAvif(item.id, { auto: true }); // AVIF copies, in the background (never blocks publishing)
       reset();
       onDone(item);
     } catch (e) {

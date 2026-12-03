@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { getCategories, getFlagged, getHomeSections, getLatest, getMostViewed, getSettings, getVideos } from "@/lib/data";
+import { getBreakingTicker, getCategories, getFlagged, getHomeSections, getLatest, getMostViewed, getSettings, getVideos } from "@/lib/data";
 import { GridCard, ListCard, NumberedItem, OverlayCard, SectionHeader, StackCard } from "@/components/site/Cards";
 import { PlayIcon, WhatsappIcon } from "@/components/site/icons";
 import type { ArticleCard, Category } from "@/lib/types";
-import { articlePath, categoryPath, formatDateTime, videoPath } from "@/lib/utils";
+import { categoryPath, videoPath } from "@/lib/utils";
 import { Ad } from "@/components/site/Ads";
+import { BreakingTicker } from "@/components/site/BreakingTicker";
 import { JsonLd, organizationSchema, websiteSchema } from "@/lib/schema";
 import { DEFAULT_OG_IMAGE, HOME_TITLE, OG_BASE, SITE_DESCRIPTION } from "@/lib/seo";
 
@@ -27,7 +28,8 @@ export const metadata: Metadata = {
  * (breaking, top stories, latest, special, each category, all sections,
  * video) → H3 per story card.
  *
- * Breaking: stories flagged "Breaking". Lead: editor's "Lead story" pick.
+ * Breaking: the one moving ticker (Admin → Homepage headlines + stories
+ * flagged "Breaking"). Lead: editor's "Lead story" pick.
  * Top stories: "Top story" flags, topped up with the newest stories.
  * Every top-level category gets its own block (admins can hide one under
  * Admin → Homepage), and "सभी सेक्शन" links to every category + sub-category.
@@ -37,7 +39,7 @@ export default async function HomePage() {
     getFlagged("is_lead", 1),
     getFlagged("is_featured", 6),
     getLatest(20),
-    getFlagged("is_breaking", 6),
+    getBreakingTicker(),
     getFlagged("is_special", 4),
     getHomeSections(5),
     getMostViewed(6),
@@ -51,7 +53,6 @@ export default async function HomePage() {
   // Lead: editor's pick → newest top story → newest story.
   const lead = leadPick[0] ?? featured[0] ?? latest[0];
   const used = new Set([lead.id]);
-  const breakingList = take(breaking, used, 4);
   const secondary = take(uniq([...featured, ...latest]), used, 4);
   const latestList = take(latest, used, 8);
 
@@ -60,7 +61,7 @@ export default async function HomePage() {
       <JsonLd data={[organizationSchema(settings), websiteSchema(settings)]} />
       <h1 className="sr-only">{settings.site_name} – ताज़ा हिंदी खबरें, ब्रेकिंग न्यूज़</h1>
 
-      {breakingList.length > 0 && <BreakingBlock articles={breakingList} />}
+      {settings.show_breaking && <BreakingTicker items={breaking} />}
 
       {/* Lead + secondary */}
       <section aria-labelledby="top-h" className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
@@ -183,28 +184,6 @@ function CategoryBlock({ title, slug, color, articles }: { title: string; slug: 
           ))}
         </ul>
       </div>
-    </section>
-  );
-}
-
-/** Important breaking stories, text-only so it costs nothing to load. */
-function BreakingBlock({ articles }: { articles: ArticleCard[] }) {
-  return (
-    <section aria-labelledby="breaking-h" className="-mx-4 border-y-2 border-brand bg-surface px-4 py-3 sm:mx-0 sm:rounded-lg sm:border-2">
-      <h2 id="breaking-h" className="flex items-center gap-2 text-lg font-extrabold text-brand">
-        <span className="size-2.5 animate-pulse rounded-full bg-brand motion-reduce:animate-none" aria-hidden />
-        ब्रेकिंग न्यूज़
-      </h2>
-      <ul className="mt-1 grid gap-x-6 sm:grid-cols-2">
-        {articles.map((a) => (
-          <li key={a.id} className="border-b border-line last:border-0 sm:[&:nth-last-child(2):nth-child(odd)]:border-0">
-            <Link href={articlePath(a)} className="group block py-2.5">
-              <h3 className="line-clamp-2 font-bold leading-snug group-hover:text-brand">{a.title}</h3>
-              <time dateTime={a.published_at ?? undefined} className="text-xs text-muted">{formatDateTime(a.published_at)}</time>
-            </Link>
-          </li>
-        ))}
-      </ul>
     </section>
   );
 }

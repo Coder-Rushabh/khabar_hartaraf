@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireStaff } from "@/lib/auth";
 import { ArticleForm } from "@/components/admin/ArticleForm";
+import type { TagOption } from "@/components/admin/TagInput";
 import { StatusBadge } from "@/components/admin/StatusBadge";
 import { ActionForm, ConfirmForm, SubmitButton, inputCls } from "@/components/admin/forms";
 import { addArticleNote, deleteArticle, deleteArticleNote, restoreRevision } from "../../../actions";
@@ -25,12 +26,13 @@ export default async function EditArticle(props: PageProps<"/admin/articles/[id]
   const sp = await props.searchParams;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
 
-  const [{ data: article }, { data: categories }, { data: revisions }, { data: notes }, { data: deskItem }] = await Promise.all([
+  const [{ data: article }, { data: categories }, { data: revisions }, { data: notes }, { data: deskItem }, { data: tagRows }] = await Promise.all([
     supabase.from("news_articles").select("*").eq("id", id).maybeSingle(),
     supabase.from("news_categories").select("*").order("sort_order"),
     supabase.from("news_article_revisions").select("id,snapshot,editor_name,created_at").eq("article_id", id).order("created_at", { ascending: false }).limit(50),
     supabase.from("news_article_notes").select("id,kind,body,created_at").eq("article_id", id).order("created_at", { ascending: false }),
     supabase.from("news_feed_items").select("link,title,research,source:news_feed_sources(name,language)").eq("article_id", id).limit(1).maybeSingle(),
+    supabase.from("news_tags").select("slug,name").order("name").limit(10000), // null until the tags migration has run
   ]);
   const desk = deskItem as Pick<FeedItem, "link" | "title" | "research" | "source"> | null;
   if (!article) notFound();
@@ -99,6 +101,7 @@ export default async function EditArticle(props: PageProps<"/admin/articles/[id]
         key={a.updated_at}
         article={a}
         categories={(categories as Category[] | null) ?? []}
+        allTags={(tagRows as TagOption[] | null) ?? []}
         savedNotice={Boolean(sp.saved)}
         role={profile.role}
       />

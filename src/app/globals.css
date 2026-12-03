@@ -236,24 +236,51 @@ body {
   line-height: 1.6;
 }
 
-/* Breaking news ticker */
+/* Breaking news ticker (components/site/BreakingTicker.tsx): the track holds
+   the headlines twice and slides by one copy, so the loop has no seam. */
 @keyframes ticker {
   from {
-    transform: translateX(0);
+    transform: translate3d(0, 0, 0);
   }
   to {
-    transform: translateX(-50%);
+    transform: translate3d(-50%, 0, 0);
   }
 }
 .ticker-track {
-  animation: ticker 45s linear infinite;
+  animation: ticker var(--ticker-duration, 40s) linear infinite;
+  will-change: transform;
 }
-.ticker-track:hover {
+.ticker-viewport:hover .ticker-track,
+.ticker-viewport:focus-within .ticker-track {
   animation-play-state: paused;
+}
+/* Soft fade where headlines slide under the label and off the edge */
+.ticker-viewport::before,
+.ticker-viewport::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  z-index: 1;
+  width: 1.5rem;
+  pointer-events: none;
+}
+.ticker-viewport::before {
+  left: 0;
+  background: linear-gradient(to right, var(--surface), transparent);
+}
+.ticker-viewport::after {
+  right: 0;
+  background: linear-gradient(to left, var(--surface), transparent);
 }
 @media (prefers-reduced-motion: reduce) {
   .ticker-track {
     animation: none;
+  }
+  .ticker-viewport {
+    overflow-x: auto;
+  }
+  .ticker-track > [aria-hidden] {
+    display: none;
   }
 }
 
@@ -330,6 +357,10 @@ body {
   width: 100%;
   height: auto;
   border-radius: 0.5rem;
+}
+/* <picture> wrapper for stored AVIF copies: lay out exactly like the bare <img>. */
+.article-body picture {
+  display: contents;
 }
 .article-body iframe {
   width: 100%;

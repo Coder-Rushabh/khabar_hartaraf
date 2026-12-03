@@ -74,7 +74,7 @@ export default async function SettingsPage() {
             <input type="checkbox" name="show_breaking" defaultChecked={s.show_breaking ?? true} className="mt-1 size-4" />
             <span>
               <span className="block font-semibold">Show the breaking news strip</span>
-              <span className="block text-sm text-muted">The scrolling strip under the header (stories marked “Breaking news strip”).</span>
+              <span className="block text-sm text-muted">The moving ticker at the top of the homepage. Headlines are managed in Admin → Homepage.</span>
             </span>
           </label>
         </section>

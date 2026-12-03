@@ -7,8 +7,10 @@ import { SLUG_RE, articlePath, slugify } from "@/lib/utils";
 import { FormMessage, SubmitButton, inputCls, labelCls } from "./forms";
 import { ShortcutHint } from "@/components/ui/CommandPalette";
 import { RichEditor } from "./RichEditor";
+import { hindiFieldKeyDown } from "./editor-extensions";
 import { MediaPicker } from "./MediaPicker";
 import { SeoPreview } from "./SeoPreview";
+import { TagInput, type TagOption } from "./TagInput";
 
 /**
  * The publish-time field is always Indian Standard Time, whatever timezone the
@@ -33,12 +35,15 @@ const card = "space-y-4 rounded-lg border border-line bg-surface p-4";
 export function ArticleForm({
   article,
   categories,
+  allTags,
   savedNotice,
   role,
   idempotencyKey,
 }: {
   article?: Article | null;
   categories: Category[];
+  /** Existing website tags, for suggestions. */
+  allTags: TagOption[];
   savedNotice?: boolean;
   role: Role;
   /** New stories only: makes a retried "Save" return the story already created. */
@@ -103,6 +108,7 @@ export function ArticleForm({
             required
             rows={2}
             lang="hi"
+            onKeyDown={hindiFieldKeyDown}
             value={title}
             onChange={(e) => {
               setTitle(e.target.value);
@@ -161,7 +167,7 @@ export function ArticleForm({
 
         <div>
           <label className={labelCls} htmlFor="excerpt">Summary line (Hindi)</label>
-          <textarea id="excerpt" name="excerpt" rows={2} lang="hi" value={excerpt} onChange={(e) => setExcerpt(e.target.value)} className={inputCls} placeholder="खबर का सार एक-दो लाइन में" />
+          <textarea id="excerpt" name="excerpt" rows={2} lang="hi" onKeyDown={hindiFieldKeyDown} value={excerpt} onChange={(e) => setExcerpt(e.target.value)} className={inputCls} placeholder="खबर का सार एक-दो लाइन में" />
           <p className={hint}>Shown under the headline and in search/social previews.</p>
         </div>
 
@@ -182,12 +188,12 @@ export function ArticleForm({
             />
             <div>
               <label className={labelCls} htmlFor="seo_title">SEO title</label>
-              <input id="seo_title" name="seo_title" lang="hi" value={seoTitle} onChange={(e) => setSeoTitle(e.target.value)} className={inputCls} />
+              <input id="seo_title" name="seo_title" lang="hi" onKeyDown={hindiFieldKeyDown} value={seoTitle} onChange={(e) => setSeoTitle(e.target.value)} className={inputCls} />
               <p className={hint}>Empty = headline. Aim for 50–60 characters with the main keyword near the start.</p>
             </div>
             <div>
               <label className={labelCls} htmlFor="seo_description">Meta description</label>
-              <textarea id="seo_description" name="seo_description" lang="hi" rows={2} value={seoDesc} onChange={(e) => setSeoDesc(e.target.value)} className={inputCls} />
+              <textarea id="seo_description" name="seo_description" lang="hi" onKeyDown={hindiFieldKeyDown} rows={2} value={seoDesc} onChange={(e) => setSeoDesc(e.target.value)} className={inputCls} />
               <p className={hint}>Empty = summary line. Aim for 140–160 characters.</p>
             </div>
             <div>
@@ -262,13 +268,32 @@ export function ArticleForm({
             </select>
           </div>
           <div>
-            <label className={labelCls} htmlFor="tags">Topics / tags</label>
-            <input id="tags" name="tags" defaultValue={article?.tags.join(", ") ?? ""} className={inputCls} placeholder="election-2026, ipl, virat-kohli" />
-            <p className={hint}>Comma separated. Each becomes a page like /topic/election-2026 (Hindi is transliterated).</p>
+            <label className={labelCls} htmlFor="tags">Website tags</label>
+            <TagInput
+              allTags={allTags}
+              defaultValue={(article?.tags ?? []).map((slug) => allTags.find((t) => t.slug === slug) ?? { slug, name: slug.replace(/-/g, " ") })}
+            />
+            <p className={hint}>
+              Topics, people, places or subjects this story is about — they link related stories and each has a page like
+              /topic/narendra-modi. Pick existing tags where you can. Press Enter to add.
+            </p>
+          </div>
+          <div>
+            <label className={labelCls} htmlFor="social_hashtags">Social media hashtags</label>
+            <input
+              id="social_hashtags"
+              name="social_hashtags"
+              defaultValue={(article?.social_hashtags ?? []).map((h) => `#${h}`).join(" ")}
+              className={inputCls}
+              placeholder="#NarendraModi #MaharashtraNews #BreakingNews"
+            />
+            <p className={hint}>
+              Only added to share captions (WhatsApp, X, Telegram). Not shown on the website and separate from website tags.
+            </p>
           </div>
           <div>
             <label className={labelCls} htmlFor="author_name">Byline</label>
-            <input id="author_name" name="author_name" lang="hi" defaultValue={article?.author_name ?? ""} className={inputCls} placeholder="Empty = your name" />
+            <input id="author_name" name="author_name" lang="hi" onKeyDown={hindiFieldKeyDown} defaultValue={article?.author_name ?? ""} className={inputCls} placeholder="Empty = your name" />
           </div>
           <fieldset className="space-y-2" disabled={isReporter}>
             <legend className={labelCls}>Placement {isReporter && <span className="font-normal text-muted">(editors only)</span>}</legend>
@@ -319,7 +344,7 @@ export function ArticleForm({
             )}
           </div>
           <input name="cover_image_url" value={cover} onChange={(e) => setCover(e.target.value)} className={`${inputCls} text-xs`} placeholder="…or paste an image URL" />
-          <input name="image_caption" lang="hi" value={caption} onChange={(e) => setCaption(e.target.value)} className={`${inputCls} text-sm`} placeholder="Caption (Hindi) — also used as alt text" />
+          <input name="image_caption" lang="hi" onKeyDown={hindiFieldKeyDown} value={caption} onChange={(e) => setCaption(e.target.value)} className={`${inputCls} text-sm`} placeholder="Caption (Hindi) — also used as alt text" />
           <input name="image_credit" value={credit} onChange={(e) => setCredit(e.target.value)} className={`${inputCls} text-sm`} placeholder="Photo credit, e.g. PTI" />
           <p className={hint}>Use at least 1200px wide so Google Discover can show it large.</p>
         </div>

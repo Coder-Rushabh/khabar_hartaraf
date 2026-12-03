@@ -8,7 +8,8 @@ import { Placeholder } from "@tiptap/extensions";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { groupToc, tocLabel } from "@/lib/toc";
-import { socialKind } from "@/components/site/SocialEmbeds";
+import { EMBED_LABELS, cleanEmbedUrl, embedKind, extractEmbedUrl, youtubeIdFrom } from "@/lib/embeds";
+import { EmbedLink, EmbedPreview, HindiTyping, setHindiTyping } from "./editor-extensions";
 import { isInternalHref, normalizeHref, type Follow } from "@/lib/link-policy";
 import { MediaPicker } from "./MediaPicker";
 
@@ -49,11 +50,15 @@ export function RichEditor({ name, initialHtml, toc = false }: { name: string; i
       Image,
       // Click-to-play embeds (no autoplay / sound), privacy-friendly domain.
       Youtube.configure({ nocookie: true, controls: true, autoplay: false, width: 640, height: 360 }),
-      Placeholder.configure({ placeholder: "Write the story here…" }),
+      EmbedLink,
+      HindiTyping,
+      Placeholder.configure({ placeholder: "Write the story here… (Hindi, English or both)" }),
     ],
     content: initialHtml,
     editorProps: {
-      attributes: { class: "tiptap article-body px-4 py-3" },
+      // lang="hi": Hindi spell-check, line breaking and font shaping. English words
+      // in between are fine: both scripts are in the site font.
+      attributes: { class: "tiptap article-body px-4 py-3", lang: "hi", spellcheck: "true" },
     },
     onUpdate: ({ editor }) => setHtml(editor.getHTML()),
   });
@@ -194,35 +199,21 @@ function Btn({
 function Toolbar({ editor }: { editor: Editor }) {
   const [picker, setPicker] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
+  const [embedOpen, setEmbedOpen] = useState(false);
 
   const chain = () => editor.chain().focus();
 
-  function embedYoutube() {
-    const url = prompt("YouTube video link");
-    if (!url) return;
-    if (!chain().setYoutubeVideo({ src: url }).run()) alert("That doesn't look like a YouTube link.");
-  }
+  // Hindi typing mode lives in the editor's storage; mirror it here to render the toggle.
+  const [hindi, setHindi] = useState(() => editor.storage.hindiTyping.enabled);
+  useEffect(() => {
+    const sync = () => setHindi(editor.storage.hindiTyping.enabled);
+    editor.on("transaction", sync);
+    return () => void editor.off("transaction", sync);
+  }, [editor]);
 
-  function embedSocial() {
-    const raw = prompt("Paste the post link — X / Twitter, Instagram, Facebook or Threads");
-    if (!raw) return;
-    const url = raw.trim();
-    if (!socialKind(url)) {
-      return alert(
-        "That doesn't look like a post link. Examples:\n" +
-          "• https://x.com/user/status/123…\n" +
-          "• https://www.instagram.com/p/ABC…/  (or /reel/…)\n" +
-          "• https://www.facebook.com/page/posts/…  (or /videos/…, /reel/…)\n" +
-          "• https://www.threads.net/@user/post/ABC…",
-      );
-    }
-    // Stored as a plain link on its own line; the article page turns it into the real embed.
-    chain()
-      .insertContent([
-        { type: "paragraph", content: [{ type: "text", text: url, marks: [{ type: "link", attrs: { href: url } }] }] },
-        { type: "paragraph" },
-      ])
-      .run();
+  function toggleHindi() {
+    setHindiTyping(editor, !hindi);
+    editor.commands.focus();
   }
 
   return (
@@ -238,10 +229,15 @@ function Toolbar({ editor }: { editor: Editor }) {
       <Btn label="Quote" active={editor.isActive("blockquote")} onClick={() => chain().toggleBlockquote().run()}>❝</Btn>
       <Btn label="Divider" onClick={() => chain().setHorizontalRule().run()}>―</Btn>
       <span className="mx-1 h-5 w-px bg-line" />
-      <Btn label="Link" active={linkOpen || editor.isActive("link")} onClick={() => setLinkOpen((o) => !o)}>🔗</Btn>
+      <Btn label="Link" active={linkOpen || editor.isActive("link")} onClick={() => { setLinkOpen((o) => !o); setEmbedOpen(false); }}>🔗</Btn>
       <Btn label="Insert image from media library" onClick={() => setPicker(true)}>🖼</Btn>
-      <Btn label="Embed YouTube video" onClick={embedYoutube}>▶</Btn>
-      <Btn label="Embed social post (X, Instagram, Facebook, Threads)" onClick={embedSocial}>＃</Btn>
+      <Btn label="Embed video or social post" active={embedOpen} onClick={() => { setEmbedOpen((o) => !o); setLinkOpen(false); }}>
+        <span className="font-semibold">Embed</span>
+      </Btn>
+      <span className="mx-1 h-5 w-px bg-line" />
+      <Btn label="Hindi typing: type in English letters, get Hindi (Ctrl/⌘+Shift+H)" active={hindi} onClick={toggleHindi}>
+        <span lang="hi">{hindi ? "हिंदी ✓" : "हिंदी"}</span>
+      </Btn>
       <span className="mx-1 h-5 w-px bg-line" />
       <Btn label="Undo" onClick={() => chain().undo().run()}>↶</Btn>
       <Btn label="Redo" onClick={() => chain().redo().run()}>↷</Btn>
@@ -253,6 +249,8 @@ function Toolbar({ editor }: { editor: Editor }) {
         onPick={(m) => chain().setImage({ src: m.url, alt: m.alt || m.caption || "", title: m.caption ?? undefined, width: m.width ?? undefined, height: m.height ?? undefined }).run()}
       />
       {linkOpen && <LinkPanel editor={editor} onClose={() => setLinkOpen(false)} />}
+      {embedOpen && <EmbedPanel editor={editor} onClose={() => setEmbedOpen(false)} />}
+      {hindi && <HindiHelp />}
     </div>
   );
 }
@@ -333,6 +331,85 @@ function LinkPanel({ editor, onClose }: { editor: Editor; onClose: () => void })
         </button>
         <button type="button" onClick={apply} className="rounded bg-brand px-3 py-1.5 font-bold text-white">
           {editing ? "Update" : "Add link"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** One-line cheat sheet under the toolbar while Hindi typing is on. */
+function HindiHelp() {
+  return (
+    <details className="basis-full border-t border-line pt-1 text-xs text-muted">
+      <summary className="cursor-pointer">
+        <span lang="hi">हिंदी</span> typing is on: type the word in English letters, then space. <kbd>Backspace</kbd> undoes it · <kbd>.</kbd> → । · Ctrl/⌘+Shift+H for English words.
+      </summary>
+      <p className="mt-1 leading-relaxed" lang="hi">
+        bharat → भारत · aa ा · ii/ee ी · uu/oo ू · e े · ai ै · o ो · au ौ · M ं · ~ ँ · T ट · Th ठ · D ड · Dh ढ · N ण · Sh ष · R ड़ · f फ़ · z ज़ · x/ksh क्ष · gy ज्ञ · shr श्र
+        <span className="block">Long vowels decide the spelling: vikas → विकस, vikaas → विकास.</span>
+      </p>
+    </details>
+  );
+}
+
+/**
+ * Paste a link or a provider's embed code; only trusted providers (lib/embeds.ts)
+ * are accepted, and only the URL is kept: pasted HTML is never inserted.
+ */
+function EmbedPanel({ editor, onClose }: { editor: Editor; onClose: () => void }) {
+  const [raw, setRaw] = useState("");
+  const input = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => input.current?.focus(), []);
+
+  const url = extractEmbedUrl(raw);
+  const kind = url ? embedKind(url) : null;
+  const ytId = kind === "youtube" && url ? youtubeIdFrom(url) : null;
+  const ok = !!kind && (kind !== "youtube" || !!ytId);
+
+  function insert() {
+    if (!url || !kind || !ok) return;
+    const c = editor.chain().focus();
+    if (kind === "youtube") c.setYoutubeVideo({ src: `https://www.youtube.com/watch?v=${ytId}` }).run();
+    else c.insertContent([{ type: "embedLink", attrs: { url: cleanEmbedUrl(kind, url), kind } }, { type: "paragraph" }]).run();
+    onClose();
+  }
+
+  return (
+    <div
+      className="basis-full space-y-2 border-t border-line pt-2 pb-1 text-sm"
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          insert();
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          onClose();
+        }
+      }}
+    >
+      <textarea
+        ref={input}
+        rows={2}
+        value={raw}
+        onChange={(e) => setRaw(e.target.value)}
+        placeholder="Paste a link or embed code: YouTube, X (Twitter), Instagram, Facebook, Threads, Vimeo, Dailymotion"
+        aria-label="Embed link or code"
+        className="w-full rounded border border-line bg-surface px-2 py-1.5 font-mono text-xs outline-none focus:border-brand"
+      />
+      {raw.trim() && (
+        <p className={ok ? "text-green-700 dark:text-green-400" : "text-red-600"} role="status">
+          {ok
+            ? `✓ ${EMBED_LABELS[kind!]}`
+            : "Not a supported embed. Use a post or video link from YouTube, X, Instagram, Facebook, Threads, Vimeo or Dailymotion."}
+        </p>
+      )}
+      {ok && url && <EmbedPreview kind={kind!} url={kind === "youtube" ? url : cleanEmbedUrl(kind as Exclude<typeof kind, "youtube" | null>, url)} />}
+      <div className="flex justify-end gap-2">
+        <button type="button" onClick={onClose} className="rounded px-3 py-1.5 font-semibold hover:bg-line">
+          Cancel
+        </button>
+        <button type="button" onClick={insert} disabled={!ok} className="rounded bg-brand px-3 py-1.5 font-bold text-white disabled:opacity-40">
+          Insert embed
         </button>
       </div>
     </div>

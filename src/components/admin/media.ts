@@ -176,3 +176,28 @@ export async function searchLibrary(q: string, limit = 48): Promise<MediaItem[]>
   const { data } = await req;
   return (data as MediaItem[] | null) ?? [];
 }
+
+export type AvifResponse =
+  | { status: "converted"; sourceBytes: number; avifBytes: number }
+  | { status: "skipped"; reason: string }
+  | { status: "failed"; error: string };
+
+/**
+ * Ask the server to make AVIF copies of a library image (see /api/admin/avif).
+ * `auto`: right after an upload — fire and forget; the server does nothing when
+ * automatic conversion is off. Never throws.
+ */
+export async function requestAvif(id: string, opts: { auto?: boolean; force?: boolean } = {}): Promise<AvifResponse> {
+  try {
+    const res = await fetch("/api/admin/avif", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, ...opts }),
+      keepalive: Boolean(opts.auto), // finishes even if the editor leaves the page
+    });
+    const data = (await res.json().catch(() => null)) as AvifResponse | null;
+    return data ?? { status: "failed", error: `Conversion failed (${res.status}).` };
+  } catch {
+    return { status: "failed", error: "Network error during conversion." };
+  }
+}

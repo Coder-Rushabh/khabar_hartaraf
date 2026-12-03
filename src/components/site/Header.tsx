@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getCategories, getFlagged, getMenu, getSettings } from "@/lib/data";
+import { getCategories, getMenu, getSettings } from "@/lib/data";
 import { SocialLinks } from "./SocialLinks";
 import { ThemeToggle, TodayDate } from "./ClientBits";
 import { SearchIcon } from "./icons";
@@ -8,7 +8,7 @@ import { MobileMenu, type MenuSection } from "./MobileMenu";
 import { FlyoutNav } from "./FlyoutNav";
 import { SiteCommands } from "./SiteCommands";
 import { ShortcutHint } from "@/components/ui/CommandPalette";
-import { articlePath, categoryPath } from "@/lib/utils";
+import { categoryPath } from "@/lib/utils";
 
 export async function Header() {
   const [settings, categories, headerMenu] = await Promise.all([getSettings(), getCategories(), getMenu("header")]);
@@ -112,36 +112,7 @@ export async function Header() {
         </ul>
       </nav>
 
-      {settings.show_breaking && <BreakingTicker />}
       <SiteCommands sections={sections} />
     </>
-  );
-}
-
-async function BreakingTicker() {
-  const items = await getFlagged("is_breaking", 8);
-  if (items.length === 0) return null;
-  const loop = [...items, ...items];
-  return (
-    <div className="border-b border-line bg-surface">
-      <div className="mx-auto flex max-w-site items-stretch overflow-hidden px-4 lg:px-6">
-        <span className="relative z-10 my-2 flex shrink-0 items-center gap-2 rounded bg-brand px-3 text-sm font-bold text-white">
-          <span className="size-2 animate-pulse rounded-full bg-white motion-reduce:animate-none" aria-hidden />
-          ब्रेकिंग
-        </span>
-        <div className="relative flex-1 overflow-hidden">
-          <ul className="ticker-track flex w-max items-center gap-10 py-2.5 pl-6 text-[15px] font-medium">
-            {loop.map((a, i) => (
-              <li key={`${a.id}-${i}`} aria-hidden={i >= items.length} className="flex items-center gap-3 whitespace-nowrap">
-                <span className="size-1.5 rounded-full bg-brand" />
-                <Link href={articlePath(a)} tabIndex={i >= items.length ? -1 : undefined} className="hover:text-brand">
-                  {a.title}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
-    </div>
   );
 }

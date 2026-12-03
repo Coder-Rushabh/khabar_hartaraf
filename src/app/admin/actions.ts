@@ -11,6 +11,7 @@ import { clientIp, hit, peek, reset } from "@/lib/rate-limit";
 import { createClient } from "@/lib/supabase/server";
 import { createPublicClient } from "@/lib/supabase/public";
 import { ensurePlaceholder } from "@/lib/placeholder";
+import { removeAvif } from "@/lib/avif";
 import { RESERVED_SLUGS, SLUG_RE, TRUST_PAGE_SLUGS, articlePath, categoryPath, slugify } from "@/lib/utils";
 
 function refreshSite() {
@@ -156,14 +157,8 @@ export async function saveArticle(_: FormState, fd: FormData): Promise<FormState
   if (status === "scheduled" && !future) status = "published"; // time already passed → publish now
   if (status === "published" && !published_at) published_at = new Date().toISOString();
 
-  const tags = Array.from(
-    new Set(
-      str(fd, "tags")
-        .split(",")
-        .map((t) => slugify(t, 40))
-        .filter(Boolean),
-    ),
-  ).slice(0, 15);
+  // Website tags (re-using existing ones, creating new ones with their names).
+  const { slugs: tags, migrated } = await resolveTags(supabase, str(fd, "tags"));
 
   const row = {
     title,
@@ -190,6 +185,8 @@ export async function saveArticle(_: FormState, fd: FormData): Promise<FormState
     // Only when the form showed the AI box (the column exists) and an editor saved it;
     // undefined is left out of the request, so the column is untouched otherwise.
     ai_assisted: str(fd, "ai_assisted_field") === "1" && profile.role !== "reporter" ? bool(fd, "ai_assisted") : undefined,
+    // Social hashtags are independent of website tags; left out before the migration has run.
+    social_hashtags: migrated && fd.has("social_hashtags") ? parseHashtags(str(fd, "social_hashtags")) : undefined,
   };
 
   // Remember the old public address before saving.
@@ -254,6 +251,75 @@ export async function saveArticle(_: FormState, fd: FormData): Promise<FormState
     unpublished: "Story unpublished — it is no longer visible on the site ✓",
   };
   return { ok: true, message: label[status] + note };
+}
+
+const MAX_TAGS = 15;
+const tagNameKey = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+
+/**
+ * Website tags from the editor: a JSON list of { slug, name } (or, from older
+ * forms / scripts, comma-separated names). An existing tag is re-used when the
+ * name (any capitalisation/spacing) or the slug matches, so the same topic
+ * never becomes two tags; new ones are created with the name the editor typed.
+ * `migrated` is false until the tags migration has run (only slugs are saved).
+ */
+async function resolveTags(supabase: SupabaseClient, raw: string): Promise<{ slugs: string[]; migrated: boolean }> {
+  let wanted: { slug: string; name: string }[] = [];
+  try {
+    const parsed = JSON.parse(raw || "[]");
+    if (Array.isArray(parsed)) {
+      wanted = parsed
+        .filter((t): t is { slug?: unknown; name?: unknown } => !!t && typeof t === "object")
+        .map((t) => ({ slug: typeof t.slug === "string" ? t.slug : "", name: typeof t.name === "string" ? t.name : "" }));
+    }
+  } catch {
+    wanted = raw.split(",").map((name) => ({ slug: "", name }));
+  }
+  wanted = wanted
+    .map((t) => {
+      const name = t.name.replace(/^#+/, "").replace(/\s+/g, " ").trim().slice(0, 80);
+      return { name, slug: slugify(t.slug || name, 60) };
+    })
+    .filter((t) => t.slug && SLUG_RE.test(t.slug))
+    .slice(0, MAX_TAGS * 2);
+
+  const { data, error } = await supabase.from("news_tags").select("slug,name").limit(10000);
+  if (error) {
+    return { slugs: Array.from(new Set(wanted.map((t) => t.slug))).slice(0, MAX_TAGS), migrated: false };
+  }
+  const existing = (data as { slug: string; name: string }[]) ?? [];
+  const bySlug = new Set(existing.map((t) => t.slug));
+  const byName = new Map(existing.map((t) => [tagNameKey(t.name), t.slug]));
+
+  const slugs: string[] = [];
+  const create: { slug: string; name: string }[] = [];
+  for (const t of wanted) {
+    const slug = byName.get(tagNameKey(t.name || t.slug)) ?? t.slug;
+    if (slugs.includes(slug)) continue;
+    slugs.push(slug);
+    if (!bySlug.has(slug)) {
+      create.push({ slug, name: t.name || slug.replace(/-/g, " ") });
+      bySlug.add(slug);
+    }
+    if (slugs.length >= MAX_TAGS) break;
+  }
+  // ignoreDuplicates: a tag created at the same moment by someone else is simply re-used.
+  if (create.length) await supabase.from("news_tags").upsert(create, { onConflict: "slug", ignoreDuplicates: true });
+  return { slugs, migrated: true };
+}
+
+/** "#NarendraModi, #BreakingNews MaharashtraNews" → ["NarendraModi", "BreakingNews", "MaharashtraNews"] */
+function parseHashtags(raw: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of raw.split(/[\s,]+/)) {
+    const h = part.replace(/^#+/, "").trim();
+    if (!h || h.length > 50 || !/^[\p{L}\p{M}\p{N}_]+$/u.test(h) || seen.has(h.toLowerCase())) continue;
+    seen.add(h.toLowerCase());
+    out.push(h);
+    if (out.length >= 15) break;
+  }
+  return out;
 }
 
 /** Blurred preview for a freshly uploaded library image (called by the media uploader). */
@@ -482,7 +548,7 @@ export async function saveAuthorProfile(_: FormState, fd: FormData): Promise<For
 
 const RESTORABLE = [
   "title", "excerpt", "content", "cover_image_url", "image_caption", "image_credit", "category_id",
-  "author_name", "tags", "seo_title", "seo_description", "canonical_url", "og_image_url",
+  "author_name", "tags", "social_hashtags", "seo_title", "seo_description", "canonical_url", "og_image_url",
 ] as const;
 
 /** Restore the editorial content of an old version (status and URL stay as they are now). */
@@ -583,6 +649,52 @@ export async function setBreakingStrip(fd: FormData) {
   refreshSite();
 }
 
+// ---------------------------------------------------------------- breaking headlines
+
+/** "Auto-remove after" choice → expires_at. "keep" (edit form) leaves it unchanged. */
+function breakingExpiry(fd: FormData): { expires_at: string | null } | Record<string, never> {
+  const v = str(fd, "expires");
+  if (v === "keep" || v === "") return {};
+  const hours = Number(v);
+  if (v === "never" || !Number.isFinite(hours) || hours <= 0) return { expires_at: null };
+  return { expires_at: new Date(Date.now() + Math.min(hours, 24 * 30) * 3600_000).toISOString() };
+}
+
+export async function saveBreakingItem(_: FormState, fd: FormData): Promise<FormState> {
+  const { supabase } = await requireEditor();
+  const id = str(fd, "id");
+  const text = str(fd, "text").replace(/\s+/g, " ").slice(0, 300);
+  if (!text) return { error: "Write the headline." };
+  const link = validate(() => url(fd, "url", "Link", { allowPath: true }));
+  if (failed(link)) return { error: "Links must start with / (this site) or https://" };
+  const row = { text, url: link, is_active: id ? bool(fd, "is_active") : true, ...breakingExpiry(fd) };
+  const { error } = id
+    ? await supabase.from("news_breaking_items").update(row).eq("id", id)
+    // New headlines go to the front of the ticker.
+    : await supabase.from("news_breaking_items").insert({ ...row, sort_order: 0 });
+  if (error) {
+    if (/news_breaking_items/.test(error.message)) {
+      return { error: "Run the database update first: supabase/migrations/20261206000000_breaking_headlines.sql" };
+    }
+    return { error: error.message };
+  }
+  refreshSite();
+  return { ok: true, message: id ? "Headline updated ✓" : "Headline added to the ticker ✓" };
+}
+
+export async function deleteBreakingItem(fd: FormData) {
+  const { supabase } = await requireEditor();
+  await supabase.from("news_breaking_items").delete().eq("id", str(fd, "id"));
+  refreshSite();
+}
+
+export async function moveBreakingItem(fd: FormData) {
+  const { supabase } = await requireEditor();
+  const ids = str(fd, "order").split(",").filter(Boolean);
+  await reorder(supabase, "news_breaking_items", "sort_order", ids, str(fd, "id"), str(fd, "dir") === "up" ? "up" : "down");
+  refreshSite();
+}
+
 export async function togglePinned(fd: FormData) {
   const { supabase } = await requireEditor();
   await supabase.from("news_articles").update({ is_pinned: str(fd, "pin") === "1" }).eq("id", str(fd, "id"));
@@ -603,32 +715,121 @@ export async function saveMediaMeta(_: FormState, fd: FormData): Promise<FormSta
 
 export async function deleteMedia(fd: FormData) {
   const { supabase } = await requireEditor();
-  const { data } = await supabase.from("news_media").select("path").eq("id", str(fd, "id")).maybeSingle();
+  const { data } = await supabase.from("news_media").select("path,url").eq("id", str(fd, "id")).maybeSingle();
+  if (data?.url) await removeAvif(supabase, data.url as string); // its AVIF copies too
   if (data?.path) await supabase.storage.from("news-media").remove([data.path]);
   await supabase.from("news_media").delete().eq("id", str(fd, "id"));
 }
 
-// ---------------------------------------------------------------- tags
-
-/** Rename or merge a tag across all stories; /topic/old permanently redirects to /topic/new. */
-export async function renameTag(_: FormState, fd: FormData): Promise<FormState> {
-  const { supabase } = await requireEditor();
-  const from = str(fd, "from");
-  const to = slugify(str(fd, "to"), 40);
-  if (!to) return { error: "Enter the new tag name in English letters." };
-  if (to === from) return { error: "That is the same tag." };
-  // One set-based UPDATE in the database instead of one request per story.
-  const { data: changed, error } = await supabase.rpc("news_rename_tag", { p_from: from, p_to: to });
-  if (error) return { error: error.message };
-  await addRedirect(supabase, `/topic/${from}`, `/topic/${to}`);
-  refreshSite();
-  return { ok: true, message: `#${from} → #${to} on ${changed ?? 0} stories ✓ (old topic page redirects)` };
+/** AVIF converter settings (Admin → Media library). */
+export async function saveAvifSettings(_: FormState, fd: FormData): Promise<FormState> {
+  const { supabase } = await requireAdmin();
+  const quality = Number(str(fd, "avif_quality"));
+  const effort = Number(str(fd, "avif_effort"));
+  if (!Number.isInteger(quality) || quality < 30 || quality > 90) return { error: "Quality must be a whole number from 30 to 90." };
+  if (!Number.isInteger(effort) || effort < 0 || effort > 9) return { error: "Compression effort must be a whole number from 0 to 9." };
+  const { error } = await supabase
+    .from("news_site_settings")
+    .update({ avif_enabled: bool(fd, "avif_enabled"), avif_quality: quality, avif_effort: effort })
+    .eq("id", 1);
+  if (error) {
+    return /avif_/.test(error.message)
+      ? { error: "Run the database update supabase/migrations/20261207000000_avif_and_tags.sql first." }
+      : { error: error.message };
+  }
+  refresh(); // the media page recounts which images need converting
+  return { ok: true, message: "AVIF settings saved ✓ — convert the listed images to apply them to existing ones." };
 }
 
+// ---------------------------------------------------------------- tags
+
+const INDEX_MODES = ["auto", "index", "noindex"] as const;
+
+/** Fields of a website tag from the Tags form, validated. */
+function tagFields(fd: FormData) {
+  const name = str(fd, "name").replace(/^#+/, "").replace(/\s+/g, " ").trim();
+  if (!name) return { error: "Enter the tag name (e.g. नरेंद्र मोदी or Supreme Court)." } as const;
+  if (name.length > 80) return { error: "Tag name is too long (max 80 characters)." } as const;
+  const slug = slugify(str(fd, "slug") || name, 60);
+  if (!slug || !SLUG_RE.test(slug)) return { error: "Enter a URL slug in English letters (e.g. narendra-modi)." } as const;
+  const mode = str(fd, "index_mode");
+  return {
+    slug,
+    row: {
+      name,
+      description: text(fd, "description", 1000),
+      seo_title: text(fd, "seo_title", 200),
+      seo_description: text(fd, "seo_description", 300),
+      index_mode: (INDEX_MODES as readonly string[]).includes(mode) ? (mode as (typeof INDEX_MODES)[number]) : "auto",
+      updated_at: new Date().toISOString(),
+    },
+  } as const;
+}
+
+function tagError(error: { message: string; code?: string }) {
+  if (error.code === "23505") return /name/.test(error.message) ? "Another tag already has this name — merge into it instead (set its slug)." : "That slug is already used by another tag.";
+  if (/news_tags/.test(error.message)) return "Run the database update supabase/migrations/20261207000000_avif_and_tags.sql first.";
+  return error.message;
+}
+
+export async function createTag(_: FormState, fd: FormData): Promise<FormState> {
+  const { supabase } = await requireEditor();
+  const f = tagFields(fd);
+  if ("error" in f) return { error: f.error ?? "Invalid tag." };
+  const { error } = await supabase.from("news_tags").insert({ slug: f.slug, ...f.row });
+  if (error) return { error: tagError(error) };
+  refreshSite();
+  return { ok: true, message: `Tag “${f.row.name}” created ✓ — /topic/${f.slug}` };
+}
+
+/**
+ * Edit a tag: name, description, SEO, indexing — and its slug. A new slug
+ * renames the tag on every story (old /topic page permanently redirects); a
+ * slug that belongs to another tag merges this tag into that one.
+ */
+export async function saveTag(_: FormState, fd: FormData): Promise<FormState> {
+  const { supabase } = await requireEditor();
+  const from = str(fd, "original_slug");
+  const f = tagFields(fd);
+  if ("error" in f) return { error: f.error ?? "Invalid tag." };
+  const to = f.slug;
+
+  if (to === from) {
+    const { error } = await supabase.from("news_tags").update(f.row).eq("slug", from);
+    if (error) return { error: tagError(error) };
+    refreshSite();
+    return { ok: true, message: "Tag saved ✓" };
+  }
+
+  const { data: target } = await supabase.from("news_tags").select("slug,name").eq("slug", to).maybeSingle();
+  if (!target) {
+    // Rename: free the name, add the new row (so stories moved to it keep these details), move stories.
+    await supabase.from("news_tags").update({ name: `${f.row.name} (old ${from})`.slice(0, 80) }).eq("slug", from);
+    const { error } = await supabase.from("news_tags").insert({ slug: to, ...f.row });
+    if (error) {
+      await supabase.from("news_tags").update({ name: f.row.name }).eq("slug", from);
+      return { error: tagError(error) };
+    }
+  }
+  const { data: changed, error } = await supabase.rpc("news_rename_tag", { p_from: from, p_to: to });
+  if (error) return { error: error.message };
+  await supabase.from("news_tags").delete().eq("slug", from);
+  await addRedirect(supabase, `/topic/${from}`, `/topic/${to}`);
+  refreshSite();
+  return {
+    ok: true,
+    message: target
+      ? `Merged into “${target.name}” on ${changed ?? 0} stories ✓ (old topic page redirects)`
+      : `Renamed to /topic/${to} on ${changed ?? 0} stories ✓ (old topic page redirects)`,
+  };
+}
+
+/** Remove a tag from every story and delete it. */
 export async function deleteTag(fd: FormData) {
   const { supabase } = await requireEditor();
-  const tag = str(fd, "id"); // ConfirmForm sends the tag as "id"
+  const tag = str(fd, "id"); // ConfirmForm sends the tag slug as "id"
   await supabase.rpc("news_delete_tag", { p_tag: tag });
+  await supabase.from("news_tags").delete().eq("slug", tag);
   refreshSite();
 }
 

@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { requireEditor } from "@/lib/auth";
 import { SubmitButton, inputCls } from "@/components/admin/forms";
-import { addTopStory, moveHomeSection, moveTopStory, removeTopStory, setBreakingStrip, setLeadStory, toggleHomeSection } from "../../actions";
-import type { Category } from "@/lib/types";
+import { addTopStory, moveHomeSection, moveTopStory, removeTopStory, setLeadStory, toggleHomeSection } from "../../actions";
+import type { BreakingItem, Category } from "@/lib/types";
+import { BreakingManager } from "./BreakingManager";
 
 type Row = { id: string; title: string; is_lead: boolean; is_featured: boolean; featured_rank: number | null; published_at: string | null };
 
@@ -11,12 +12,22 @@ export const metadata = { title: "Homepage" };
 export default async function HomepageControl() {
   const { supabase } = await requireEditor();
   const live = ["published", "scheduled"];
-  const [{ data: recent }, { data: top }, { data: cats }, { data: settings }] = await Promise.all([
+  const now = Date.now();
+  const [
+    { data: recent },
+    { data: top },
+    { data: cats },
+    { data: settings },
+    { data: breakingItems, error: breakingError },
+    { data: breakingStories },
+  ] = await Promise.all([
     supabase.from("news_articles").select("id,title,is_lead,is_featured,featured_rank,published_at").in("status", live).order("published_at", { ascending: false }).limit(60),
     supabase.from("news_articles").select("id,title,is_lead,is_featured,featured_rank,published_at").in("status", live).eq("is_featured", true)
       .order("featured_rank", { ascending: true, nullsFirst: false }).order("published_at", { ascending: false }).limit(12),
     supabase.from("news_categories").select("*").is("parent_id", null).order("home_sort"),
     supabase.from("news_site_settings").select("show_breaking").eq("id", 1).maybeSingle(),
+    supabase.from("news_breaking_items").select("*").order("sort_order").order("created_at", { ascending: false }),
+    supabase.from("news_articles").select("id,title").in("status", live).eq("is_breaking", true).order("published_at", { ascending: false }).limit(8),
   ]);
   const stories = (recent as Row[] | null) ?? [];
   const topStories = (top as Row[] | null) ?? [];
@@ -33,19 +44,13 @@ export default async function HomepageControl() {
         <p className="mt-1 text-sm text-muted">Changes go live on the site immediately.</p>
       </div>
 
-      {/* Breaking strip */}
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface p-5">
-        <div>
-          <h2 className="font-bold">Breaking news strip</h2>
-          <p className="text-sm text-muted">Currently <b>{settings?.show_breaking === false ? "OFF" : "ON"}</b>. It lists stories marked “Breaking news strip”.</p>
-        </div>
-        <form action={setBreakingStrip}>
-          <input type="hidden" name="on" value={settings?.show_breaking === false ? "1" : "0"} />
-          <SubmitButton variant={settings?.show_breaking === false ? "primary" : "secondary"}>
-            {settings?.show_breaking === false ? "Turn on" : "Turn off"}
-          </SubmitButton>
-        </form>
-      </section>
+      <BreakingManager
+        on={settings?.show_breaking !== false}
+        items={(breakingItems as BreakingItem[] | null) ?? []}
+        tableReady={!breakingError}
+        stories={(breakingStories as { id: string; title: string }[] | null) ?? []}
+        now={now}
+      />
 
       {/* Lead */}
       <section className="rounded-lg border border-line bg-surface p-5">
