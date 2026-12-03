@@ -5,6 +5,7 @@ import { TrustPageView } from "@/lib/trust-pages";
 import { CategoryListing } from "@/components/site/CategoryListing";
 import { pageParam } from "@/components/site/Pagination";
 import { categoryPath, safeDecode } from "@/lib/utils";
+import { pageMetadata } from "@/lib/seo";
 
 // Resolve on the server before streaming so missing pages get a real 404
 // and moved pages a real permanent redirect (not a client-side hop).
@@ -24,15 +25,16 @@ export async function generateMetadata({ params, searchParams }: PageProps<"/[ca
   if (!category) {
     const custom = await getPage(slug); // custom page from Admin → Pages
     return custom
-      ? { title: custom.title, description: custom.seo_description ?? undefined, alternates: { canonical: `/${slug}` } }
+      ? pageMetadata({ title: custom.title, description: custom.seo_description || `${custom.title} – खबर हरतरफ`, path: `/${slug}` })
       : { title: "पेज नहीं मिला" };
   }
   const canonical = categoryPath(category) + (page > 1 ? `?page=${page}` : "");
-  return {
+  return pageMetadata({
     title: `${category.name} की ताज़ा खबरें${page > 1 ? ` – पेज ${page}` : ""}`,
-    description: category.description ?? `${category.name} से जुड़ी सभी ताज़ा हिंदी खबरें पढ़ें।`,
-    alternates: { canonical, types: { "application/rss+xml": `${categoryPath(category)}/feed.xml` } },
-  };
+    description: category.description || `${category.name} से जुड़ी सभी ताज़ा हिंदी खबरें पढ़ें।`,
+    path: canonical,
+    alternates: { types: { "application/rss+xml": `${categoryPath(category)}/feed.xml` } },
+  });
 }
 
 export default async function CategoryPage({ params, searchParams }: PageProps<"/[category]">) {

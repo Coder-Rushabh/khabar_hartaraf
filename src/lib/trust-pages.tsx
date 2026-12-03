@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "./seo";
 import { getPage, getSettings } from "./data";
 import { SITE_URL } from "./supabase/env";
 import { applyLinkPolicy } from "./links";
@@ -264,11 +265,11 @@ export function defaultPageHtml(slug: string, s: SiteSettings) {
 export async function trustMetadata(slug: string): Promise<Metadata> {
   const saved = await getPage(slug);
   const p = TRUST_PAGES[slug];
-  return {
-    title: saved?.title ?? p.title,
-    description: saved?.seo_description ?? p.description,
-    alternates: { canonical: `/${slug}` },
-  };
+  return pageMetadata({
+    title: saved?.title || p.title,
+    description: saved?.seo_description || p.description,
+    path: `/${slug}`,
+  });
 }
 
 /** Renders a trust page or a custom page: saved content from Admin → Pages wins over the default. */

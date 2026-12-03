@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { SITE_URL } from "@/lib/supabase/env";
+import { HOME_TITLE, OG_BASE, SITE_DESCRIPTION, SITE_NAME } from "@/lib/seo";
 import "./globals.css";
 
 // Brand font: Poppins (Devanagari + Latin), self-hosted. SIL OFL — see src/fonts/OFL-Poppins.txt.
@@ -21,14 +22,13 @@ const poppins = localFont({
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "खबर हरतरफ – Hindi News, ताज़ा खबरें, Breaking News in Hindi",
-    template: "%s | खबर हरतरफ",
+    default: HOME_TITLE,
+    template: `%s | ${SITE_NAME}`,
   },
-  description:
-    "खबर हरतरफ पर पढ़ें देश, दुनिया, राजनीति, खेल, मनोरंजन और बिजनेस की ताज़ा हिंदी खबरें।",
+  description: SITE_DESCRIPTION,
   alternates: { languages: { "hi-IN": "/" }, types: { "application/rss+xml": "/feed.xml" } },
   robots: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 },
-  openGraph: { type: "website", locale: "hi_IN", siteName: "खबर हरतरफ" },
+  openGraph: OG_BASE,
   twitter: { card: "summary_large_image" },
   // Google Search Console ownership check (renders <meta name="google-site-verification">).
   verification: { google: "TrO0QxoYxfoT4RZB1PtYgRtK3CMuntosQ_NBUkBw7eg" },

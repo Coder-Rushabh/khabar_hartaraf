@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import { notFound, permanentRedirect } from "next/navigation";
 import { getByTag, getLatest } from "@/lib/data";
 import { Pagination, pageParam } from "@/components/site/Pagination";
@@ -15,11 +16,11 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params, searchParams }: PageProps<"/topic/[tag]">): Promise<Metadata> {
   const tag = safeDecode((await params).tag);
   const page = pageParam(await searchParams);
-  return {
+  return pageMetadata({
     title: `${tag} से जुड़ी खबरें${page > 1 ? ` – पेज ${page}` : ""}`,
     description: `${tag} से जुड़ी सभी ताज़ा खबरें।`,
-    alternates: { canonical: topicPath(tag) + (page > 1 ? `?page=${page}` : "") },
-  };
+    path: topicPath(tag) + (page > 1 ? `?page=${page}` : ""),
+  });
 }
 
 export default async function TopicPage({ params, searchParams }: PageProps<"/topic/[tag]">) {

@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import { getMostViewed } from "@/lib/data";
 import { ListCard } from "@/components/site/Cards";
 import { PageTitle } from "@/components/site/StoryList";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "ट्रेंडिंग खबरें",
   description: "हाल में सबसे ज़्यादा पढ़ी गई खबरें।",
-  alternates: { canonical: "/trending" },
-};
+  path: "/trending",
+});
 
 export default async function TrendingPage() {
   const items = await getMostViewed(30, 7);

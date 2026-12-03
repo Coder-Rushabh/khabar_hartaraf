@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import { notFound } from "next/navigation";
 import { getLatestPage } from "@/lib/data";
 import { Pagination, pageParam } from "@/components/site/Pagination";
@@ -8,11 +9,11 @@ export const instant = false;
 
 export async function generateMetadata({ searchParams }: PageProps<"/latest">): Promise<Metadata> {
   const page = pageParam(await searchParams);
-  return {
+  return pageMetadata({
     title: `ताज़ा खबरें${page > 1 ? ` – पेज ${page}` : ""}`,
     description: "सबसे नई हिंदी खबरें, मिनट-दर-मिनट।",
-    alternates: { canonical: page > 1 ? `/latest?page=${page}` : "/latest" },
-  };
+    path: page > 1 ? `/latest?page=${page}` : "/latest",
+  });
 }
 
 export default async function LatestPage({ searchParams }: PageProps<"/latest">) {

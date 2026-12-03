@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMetadata, truncateWords } from "@/lib/seo";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { getArticlesByAuthor, getAuthorBySlug, getAuthors } from "@/lib/data";
@@ -17,11 +18,11 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }: PageProps<"/author/[slug]">): Promise<Metadata> {
   const author = await getAuthorBySlug(safeDecode((await params).slug));
   if (!author) return { title: "लेखक नहीं मिला" };
-  return {
+  return pageMetadata({
     title: `${author.full_name} – लेखक`,
-    description: author.bio ?? `${author.full_name} की सभी खबरें।`,
-    alternates: { canonical: authorPath(author.slug) },
-  };
+    description: truncateWords(author.bio || `${author.full_name} की सभी खबरें।`, 160),
+    path: authorPath(author.slug),
+  });
 }
 
 export default async function AuthorPage({ params, searchParams }: PageProps<"/author/[slug]">) {

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import Image from "next/image";
 import Link from "next/link";
 import { getVideos } from "@/lib/data";
@@ -6,7 +7,11 @@ import { PlayIcon } from "@/components/site/icons";
 import { PageTitle } from "@/components/site/StoryList";
 import { videoPath } from "@/lib/utils";
 
-export const metadata: Metadata = { title: "वीडियो", alternates: { canonical: "/video" } };
+export const metadata: Metadata = pageMetadata({
+  title: "वीडियो",
+  description: "खबर हरतरफ के ताज़ा न्यूज़ वीडियो – देश, दुनिया, राजनीति, खेल और मनोरंजन की खबरें देखें।",
+  path: "/video",
+});
 
 export default async function VideosPage() {
   const videos = await getVideos(60);

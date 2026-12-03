@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { OG_BASE, pageMetadata, truncateWords } from "@/lib/seo";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
@@ -93,15 +94,15 @@ export async function generateMetadata({ params, searchParams }: PageProps<"/[ca
 
   if (r.kind === "subcategory") {
     const c = r.data.category!;
-    return {
+    return pageMetadata({
       title: `${c.name} की ताज़ा खबरें${page > 1 ? ` – पेज ${page}` : ""}`,
-      description: c.description ?? `${c.name} से जुड़ी सभी ताज़ा हिंदी खबरें।`,
-      alternates: { canonical: categoryPath(c) + (page > 1 ? `?page=${page}` : "") },
-    };
+      description: c.description || `${c.name} से जुड़ी सभी ताज़ा हिंदी खबरें।`,
+      path: categoryPath(c) + (page > 1 ? `?page=${page}` : ""),
+    });
   }
 
   const a = r.article;
-  const description = a.seo_description || a.excerpt || stripHtml(a.content).slice(0, 160);
+  const description = a.seo_description || a.excerpt || truncateWords(stripHtml(a.content), 160);
   const url = articlePath(a);
   const shareImage = a.og_image_url || a.cover_image_url;
   return {
@@ -110,6 +111,8 @@ export async function generateMetadata({ params, searchParams }: PageProps<"/[ca
     alternates: { canonical: a.canonical_url || url },
     openGraph: {
       type: "article",
+      locale: OG_BASE.locale,
+      siteName: OG_BASE.siteName,
       url,
       title: a.seo_title || a.title,
       description,

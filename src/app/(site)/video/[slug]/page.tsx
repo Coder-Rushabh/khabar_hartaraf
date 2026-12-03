@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { OG_BASE, truncateWords } from "@/lib/seo";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -18,11 +19,20 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }: PageProps<"/video/[slug]">): Promise<Metadata> {
   const v = await getVideoBySlug(safeDecode((await params).slug));
   if (!v) return { title: "वीडियो नहीं मिला" };
+  const description = truncateWords(v.description || v.title, 160);
   return {
     title: v.title,
-    description: v.description ?? v.title,
+    description,
     alternates: { canonical: videoPath(v.slug) },
-    openGraph: { type: "video.other", images: [`https://i.ytimg.com/vi/${v.youtube_id}/hqdefault.jpg`] },
+    openGraph: {
+      type: "video.other",
+      locale: OG_BASE.locale,
+      siteName: OG_BASE.siteName,
+      url: videoPath(v.slug),
+      title: v.title,
+      description,
+      images: [`https://i.ytimg.com/vi/${v.youtube_id}/hqdefault.jpg`],
+    },
   };
 }
 

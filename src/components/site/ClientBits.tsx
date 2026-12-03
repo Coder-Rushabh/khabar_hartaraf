@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { FacebookIcon, MoonIcon, ShareIcon, SunIcon, TelegramIcon, WhatsappIcon, XIcon } from "./icons";
-import { getBrowserClient } from "@/lib/supabase/browser";
+import { getSupabaseEnv } from "@/lib/supabase/env";
 
 /** Today's date — rendered on the client so the page shell stays static. */
 export function TodayDate() {
@@ -44,13 +44,24 @@ export function ThemeToggle() {
   );
 }
 
-/** Counts one view per article per browser session. */
+/**
+ * Counts one view per article per browser session. Calls the RPC over plain
+ * fetch: this file is in the header on every page, and importing the Supabase
+ * client here would ship ~70 KB of library JS to every visitor.
+ */
 export function ViewTracker({ articleId }: { articleId: string }) {
   useEffect(() => {
     const key = `viewed:${articleId}`;
     if (sessionStorage.getItem(key)) return;
     sessionStorage.setItem(key, "1");
-    getBrowserClient()?.rpc("news_increment_views", { article_id: articleId });
+    const env = getSupabaseEnv();
+    if (!env) return;
+    fetch(`${env.url}/rest/v1/rpc/news_increment_views`, {
+      method: "POST",
+      headers: { apikey: env.key, "Content-Type": "application/json" },
+      body: JSON.stringify({ article_id: articleId }),
+      keepalive: true,
+    }).catch(() => {});
   }, [articleId]);
   return null;
 }

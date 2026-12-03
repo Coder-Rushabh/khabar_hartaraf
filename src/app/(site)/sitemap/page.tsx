@@ -1,15 +1,16 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import Link from "next/link";
 import { getCategories } from "@/lib/data";
 import { TRUST_PAGES } from "@/lib/trust-pages";
 import { PageTitle } from "@/components/site/StoryList";
 import { categoryPath } from "@/lib/utils";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "साइटमैप",
   description: "खबर हरतरफ के सभी सेक्शन और पेज।",
-  alternates: { canonical: "/sitemap" },
-};
+  path: "/sitemap",
+});
 
 /** Human-readable sitemap (the XML one for search engines is /sitemap.xml). */
 export default async function HtmlSitemap() {

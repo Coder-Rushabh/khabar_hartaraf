@@ -8,10 +8,13 @@ import type { ArticleCard, Category } from "@/lib/types";
 import { articlePath, categoryPath, formatDateTime, videoPath } from "@/lib/utils";
 import { Ad } from "@/components/site/Ads";
 import { JsonLd, organizationSchema, websiteSchema } from "@/lib/schema";
+import { HOME_TITLE, OG_BASE, SITE_DESCRIPTION } from "@/lib/seo";
 
-// Canonical URL for the homepage. Title, description, robots
-// (max-image-preview:large) and Open Graph come from the root layout.
+// Homepage: <title> and meta description fall back to the root layout's
+// defaults; og:title/og:description are set here so shared links match.
+// Robots (max-image-preview:large) come from the root layout.
 export const metadata: Metadata = {
+  openGraph: { ...OG_BASE, url: "/", title: HOME_TITLE, description: SITE_DESCRIPTION },
   alternates: { canonical: "/", languages: { "hi-IN": "/" }, types: { "application/rss+xml": "/feed.xml" } },
 };
 
@@ -76,7 +79,7 @@ export default async function HomePage() {
         <aside className="rounded-lg bg-surface p-4 shadow-sm" aria-labelledby="latest-h">
           <div className="mb-1 flex items-center justify-between">
             <h2 id="latest-h" className="flex items-center gap-2 text-xl font-extrabold">
-              <span className="size-2.5 animate-pulse rounded-full bg-brand" aria-hidden />
+              <span className="size-2.5 animate-pulse rounded-full bg-brand motion-reduce:animate-none" aria-hidden />
               ताज़ा खबरें
             </h2>
             <Link href="/latest" className="text-sm font-semibold text-brand hover:underline">सभी →</Link>

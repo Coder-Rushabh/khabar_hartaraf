@@ -95,6 +95,9 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     serverActions: { bodySizeLimit: "4mb" },
+    // Inline the (small, Tailwind) stylesheet into the HTML: removes the
+    // render-blocking CSS request that delays first paint and LCP on mobile.
+    inlineCss: true,
   },
 };
 

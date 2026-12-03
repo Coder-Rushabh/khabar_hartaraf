@@ -126,7 +126,7 @@ async function BreakingTicker() {
     <div className="border-b border-line bg-surface">
       <div className="mx-auto flex max-w-site items-stretch overflow-hidden px-4 lg:px-6">
         <span className="relative z-10 my-2 flex shrink-0 items-center gap-2 rounded bg-brand px-3 text-sm font-bold text-white">
-          <span className="size-2 animate-pulse rounded-full bg-white" />
+          <span className="size-2 animate-pulse rounded-full bg-white motion-reduce:animate-none" aria-hidden />
           ब्रेकिंग
         </span>
         <div className="relative flex-1 overflow-hidden">
