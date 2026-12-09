@@ -51,9 +51,22 @@ export async function proxy(request: NextRequest) {
     }
   }
 
+  const { pathname } = request.nextUrl;
+
+  // Content negotiation: agents asking for Markdown get the homepage as Markdown.
+  if (pathname === "/") {
+    if (prefersMarkdown(request.headers.get("accept"))) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/index.md";
+      return NextResponse.rewrite(url, { headers: { Vary: "Accept" } });
+    }
+    const res = NextResponse.next();
+    res.headers.set("Vary", "Accept");
+    return res;
+  }
+
   const env = getSupabaseEnv();
   if (!env) return NextResponse.next();
-  const { pathname } = request.nextUrl;
 
   if (!pathname.startsWith("/admin")) {
     const map = await getRules(env.url, env.key);
@@ -125,6 +138,19 @@ function paginate(request: NextRequest, path: string) {
   url.pathname = `${path}/p/${page}`;
   url.searchParams.delete("page");
   return NextResponse.rewrite(url);
+}
+
+/** True when the Accept header ranks text/markdown at least as high as text/html. */
+function prefersMarkdown(accept: string | null) {
+  if (!accept) return false;
+  const q = (type: string) => {
+    const part = accept.split(",").map((p) => p.trim()).find((p) => p.split(";")[0].trim().toLowerCase() === type);
+    if (!part) return -1;
+    const m = /;\s*q=([\d.]+)/.exec(part);
+    return m ? Number(m[1]) : 1;
+  };
+  const md = q("text/markdown");
+  return md > 0 && md >= q("text/html");
 }
 
 function decodeURIComponentSafe(s: string) {

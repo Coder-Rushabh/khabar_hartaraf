@@ -39,16 +39,23 @@ async function Results({ searchParams }: { searchParams: Promise<Record<string, 
 
   return (
     <>
-      <form action="/search" role="search" className="mt-4 space-y-3">
+      <form
+        action="/search"
+        role="search"
+        className="mt-4 space-y-3"
+        // WebMCP declarative tool: in-browser agents can fill and submit this form.
+        toolname="search_site"
+        tooldescription="Search Khabar Hartaraf Hindi news articles by keyword, optionally filtered by section and time range."
+      >
         <SearchBox defaultValue={q} autoFocus={!q} />
         <div className="flex flex-wrap gap-2">
-          <select name="category" defaultValue={category} aria-label="सेक्शन" className={select}>
+          <select name="category" defaultValue={category} aria-label="सेक्शन" toolparamdescription="Section slug to search within (empty for all sections)." className={select}>
             <option value="">सभी सेक्शन</option>
             {categories.map((c) => (
               <option key={c.id} value={c.slug}>{c.parent_id ? `— ${c.name}` : c.name}</option>
             ))}
           </select>
-          <select name="range" defaultValue={range} aria-label="समय" className={select}>
+          <select name="range" defaultValue={range} aria-label="समय" toolparamdescription="Time window: day, week, month or year (empty for any time)." className={select}>
             <option value="">कभी भी</option>
             {Object.entries(RANGES).map(([k, v]) => (
               <option key={k} value={k}>{v}</option>

@@ -8,7 +8,7 @@ import type { ArticleCard, Category } from "@/lib/types";
 import { categoryPath, videoPath } from "@/lib/utils";
 import { Ad } from "@/components/site/Ads";
 import { BreakingTicker } from "@/components/site/BreakingTicker";
-import { JsonLd, organizationSchema, websiteSchema } from "@/lib/schema";
+import { JsonLd, homePageSchema, organizationSchema, websiteSchema } from "@/lib/schema";
 import { DEFAULT_OG_IMAGE, HOME_TITLE, OG_BASE, SITE_DESCRIPTION } from "@/lib/seo";
 
 // Homepage: <title> and meta description fall back to the root layout's
@@ -58,7 +58,13 @@ export default async function HomePage() {
 
   return (
     <div className="space-y-10">
-      <JsonLd data={[organizationSchema(settings), websiteSchema(settings)]} />
+      <JsonLd
+        data={[
+          organizationSchema(settings),
+          websiteSchema(settings),
+          homePageSchema(settings, [lead, ...secondary, ...latestList], categories, videos, HOME_TITLE, SITE_DESCRIPTION),
+        ]}
+      />
       <h1 className="sr-only">{settings.site_name} – ताज़ा हिंदी खबरें, ब्रेकिंग न्यूज़</h1>
 
       {settings.show_breaking && <BreakingTicker items={breaking} />}
