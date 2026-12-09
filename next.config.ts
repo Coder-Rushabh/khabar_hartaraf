@@ -63,6 +63,11 @@ const nextConfig: NextConfig = {
     ];
   },
   cacheComponents: true,
+  // Lists, trending and ticker (src/lib/data.ts). Admin edits refresh instantly via
+  // updateTag("content"); this only bounds how stale time-based data can get.
+  cacheLife: {
+    news: { stale: 300, revalidate: 900, expire: 86400 },
+  },
   partialPrefetching: true,
   turbopack: {
     rules: {

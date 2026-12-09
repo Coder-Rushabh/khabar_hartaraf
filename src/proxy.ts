@@ -60,7 +60,7 @@ export async function proxy(request: NextRequest) {
     const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
     const rule = map?.get(path) ?? map?.get(decodeURIComponentSafe(path));
     if (rule) return NextResponse.redirect(new URL(rule.to, request.url), rule.code);
-    return NextResponse.next();
+    return paginate(request, path) ?? NextResponse.next();
   }
 
   const isLogin = pathname.startsWith("/admin/login");
@@ -98,6 +98,33 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url);
   }
   return response;
+}
+
+/**
+ * Listing pagination. Public URLs are `/latest?page=3`, `/politics?page=2`,
+ * `/india/uttar-pradesh?page=2`, `/topic/x?page=2`, `/author/x?page=2`.
+ * Reading searchParams in a page makes it render on every request, so they are
+ * rewritten to internal `…/p/<n>` routes that are prerendered and served from
+ * the CDN cache. Requests for the internal path itself go to the public URL.
+ */
+function paginate(request: NextRequest, path: string) {
+  const internal = /^(\/[^/]+(?:\/[^/]+)?)\/p\/(\d+)$/.exec(path);
+  if (internal) {
+    const url = request.nextUrl.clone();
+    url.pathname = internal[1];
+    url.searchParams.set("page", internal[2]);
+    return NextResponse.redirect(url, 308);
+  }
+
+  const page = request.nextUrl.searchParams.get("page");
+  if (!page || !/^[1-9]\d{0,3}$/.test(page) || page === "1") return null; // page 1 is the plain (static) URL
+  const segments = path.split("/").filter(Boolean);
+  if (segments.length < 1 || segments.length > 2 || segments[0] === "search") return null;
+  if (/^\d+$/.test(segments[1] ?? "")) return null; // /<post-slug>/<number> is an article, not a listing
+  const url = request.nextUrl.clone();
+  url.pathname = `${path}/p/${page}`;
+  url.searchParams.delete("page");
+  return NextResponse.rewrite(url);
 }
 
 function decodeURIComponentSafe(s: string) {

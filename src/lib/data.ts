@@ -7,6 +7,12 @@ import type { AdSlotRow, Article, BreakingItem, ArticleCard, ArticleNote, Author
 /**
  * Public, cached reads. Every function is tagged "content" so the admin panel
  * can refresh the whole public site with a single updateTag("content").
+ *
+ * Fast-moving lists use the "news" profile (next.config.ts): refreshed at most
+ * every 15 minutes. Publishing/editing refreshes them at once via updateTag, so
+ * the timer only matters for scheduled stories, view counts and ticker expiry.
+ * Don't go back to "minutes": every expiry re-renders the pages that use the
+ * data, and with crawlers hitting every URL that was most of the Vercel usage.
  */
 
 export const CONTENT_TAG = "content";
@@ -90,7 +96,7 @@ async function withBlur<T extends { cover_image_url: string | null; cover_blur?:
 export async function getImageVariants(urls: string[]): Promise<Record<string, string>> {
   "use cache";
   cacheTag(CONTENT_TAG);
-  cacheLife("minutes");
+  cacheLife("news");
   const map: Record<string, string> = {};
   const db = urls.length ? createPublicClient() : null;
   if (!db) return map;
@@ -162,7 +168,7 @@ export async function getRedirect(path: string): Promise<string | null> {
 export async function getLatest(limit = 12, offset = 0): Promise<ArticleCard[]> {
   "use cache";
   cacheTag(CONTENT_TAG);
-  cacheLife("minutes");
+  cacheLife("news");
   const db = createPublicClient();
   if (!db) return [];
   const { data } = await published(db.from("news_articles").select(CARD_FIELDS))
@@ -174,7 +180,7 @@ export async function getLatest(limit = 12, offset = 0): Promise<ArticleCard[]> 
 export async function getLatestPage(page = 1, perPage = 20): Promise<Paged<ArticleCard>> {
   "use cache";
   cacheTag(CONTENT_TAG);
-  cacheLife("minutes");
+  cacheLife("news");
   const db = createPublicClient();
   if (!db) return paged([], 0, page, perPage);
   const from = (page - 1) * perPage;
@@ -189,7 +195,7 @@ type Flag = "is_lead" | "is_featured" | "is_breaking" | "is_special";
 export async function getFlagged(flag: Flag, limit = 6): Promise<ArticleCard[]> {
   "use cache";
   cacheTag(CONTENT_TAG);
-  cacheLife("minutes");
+  cacheLife("news");
   const db = createPublicClient();
   if (!db) return [];
   let q = published(db.from("news_articles").select(CARD_FIELDS)).eq(flag, true);
@@ -209,7 +215,7 @@ export type TickerItem = { key: string; text: string; href: string | null };
 export async function getBreakingTicker(): Promise<TickerItem[]> {
   "use cache";
   cacheTag(CONTENT_TAG);
-  cacheLife("minutes");
+  cacheLife("news");
   const db = createPublicClient();
   const [manual, stories] = await Promise.all([
     db
@@ -236,7 +242,7 @@ export async function getBreakingTicker(): Promise<TickerItem[]> {
 export async function getMostViewed(limit = 6, days = 7): Promise<ArticleCard[]> {
   "use cache";
   cacheTag(CONTENT_TAG);
-  cacheLife("minutes");
+  cacheLife("news");
   const db = createPublicClient();
   if (!db) return [];
   const since = new Date(Date.now() - days * 24 * 3600 * 1000).toISOString();
@@ -262,7 +268,7 @@ export type CategoryPage = {
 export async function getCategoryPage(slug: string, page = 1, perPage = 12): Promise<CategoryPage> {
   "use cache";
   cacheTag(CONTENT_TAG);
-  cacheLife("minutes");
+  cacheLife("news");
   const empty: CategoryPage = { category: null, children: [], articles: paged([], 0, page, perPage) };
   const db = createPublicClient();
   if (!db) return empty;
@@ -293,7 +299,7 @@ export async function getCategoryPage(slug: string, page = 1, perPage = 12): Pro
 export async function getHomeSections(perSection = 5) {
   "use cache";
   cacheTag(CONTENT_TAG);
-  cacheLife("minutes");
+  cacheLife("news");
   const all = await getCategories();
   const top = all
     .filter((c) => c.show_on_home && !c.parent_id)
@@ -318,7 +324,7 @@ export async function getHomeSections(perSection = 5) {
 export async function getArticleBySlug(slug: string): Promise<Article | null> {
   "use cache";
   cacheTag(CONTENT_TAG, `article:${slug}`);
-  cacheLife("minutes");
+  cacheLife("news");
   const db = createPublicClient();
   if (!db) return null;
   const { data } = await published(db.from("news_articles").select(`*, ${CATEGORY_EMBED}`))
@@ -341,7 +347,7 @@ const IGNORED_TAGS = new Set(["demo"]);
 export async function getArticleByNumber(no: number): Promise<Article | null> {
   "use cache";
   cacheTag(CONTENT_TAG, `article-no:${no}`);
-  cacheLife("minutes");
+  cacheLife("news");
   const db = createPublicClient();
   if (!db || !Number.isSafeInteger(no) || no < 1) return null;
   const { data } = await published(db.from("news_articles").select(`*, ${CATEGORY_EMBED}`))
@@ -357,7 +363,7 @@ export async function getRelated(
 ): Promise<ArticleCard[]> {
   "use cache";
   cacheTag(CONTENT_TAG);
-  cacheLife("minutes");
+  cacheLife("news");
   const db = createPublicClient();
   if (!db) return [];
 
@@ -425,7 +431,7 @@ export async function getAlsoRead(
 ): Promise<ArticleCard[]> {
   "use cache";
   cacheTag(CONTENT_TAG);
-  cacheLife("minutes");
+  cacheLife("news");
   const db = createPublicClient();
   if (!db) return [];
 
@@ -463,7 +469,7 @@ export async function getAlsoRead(
 export async function getReadNext(publishedAt: string | null, excludeId: string): Promise<ArticleCard | null> {
   "use cache";
   cacheTag(CONTENT_TAG);
-  cacheLife("minutes");
+  cacheLife("news");
   const db = createPublicClient();
   if (!db || !publishedAt) return null;
   const { data } = await published(db.from("news_articles").select(CARD_FIELDS))
@@ -477,7 +483,7 @@ export async function getReadNext(publishedAt: string | null, excludeId: string)
 export async function getByTag(tag: string, page = 1, perPage = 20): Promise<Paged<ArticleCard>> {
   "use cache";
   cacheTag(CONTENT_TAG);
-  cacheLife("minutes");
+  cacheLife("news");
   const db = createPublicClient();
   if (!db) return paged([], 0, page, perPage);
   const from = (page - 1) * perPage;
@@ -493,7 +499,7 @@ export type SearchFilters = { category?: string; range?: "day" | "week" | "month
 export async function searchArticles(query: string, filters: SearchFilters = {}, limit = 30) {
   "use cache";
   cacheTag(CONTENT_TAG);
-  cacheLife("minutes");
+  cacheLife("news");
   const db = createPublicClient();
   // Strip PostgREST filter syntax (, ( ) " \ :) and LIKE wildcards before building the .or() filter.
   const q = query.trim().replace(/[%_,()*"\\:]/g, " ").slice(0, 80);
@@ -518,7 +524,7 @@ export async function searchArticles(query: string, filters: SearchFilters = {},
 export async function suggestHeadlines(query: string, limit = 6) {
   "use cache";
   cacheTag(CONTENT_TAG);
-  cacheLife("minutes");
+  cacheLife("news");
   const db = createPublicClient();
   const q = query.trim().replace(/[%_,()*"\\:]/g, " ").slice(0, 60);
   if (!db || q.length < 2) return [];
@@ -554,7 +560,7 @@ export async function getAuthorById(id: string | null): Promise<Author | null> {
 export async function getArticlesByAuthor(authorId: string, page = 1, perPage = 20): Promise<Paged<ArticleCard>> {
   "use cache";
   cacheTag(CONTENT_TAG);
-  cacheLife("minutes");
+  cacheLife("news");
   const db = createPublicClient();
   if (!db) return paged([], 0, page, perPage);
   const from = (page - 1) * perPage;
@@ -635,7 +641,7 @@ export async function getSitemapEntries() {
 export async function getArticleNotes(articleId: string): Promise<ArticleNote[]> {
   "use cache";
   cacheTag(CONTENT_TAG);
-  cacheLife("minutes");
+  cacheLife("news");
   const db = createPublicClient();
   if (!db) return [];
   const { data } = await db
@@ -692,7 +698,7 @@ export async function getAdSlots(): Promise<Record<string, AdSlotRow>> {
 export async function getRecentForNewsSitemap(hours = 48) {
   "use cache";
   cacheTag(CONTENT_TAG);
-  cacheLife("minutes");
+  cacheLife("news");
   const db = createPublicClient();
   if (!db) return [];
   const since = new Date(Date.now() - hours * 3600_000).toISOString();
@@ -709,7 +715,7 @@ export async function getRecentForNewsSitemap(hours = 48) {
 export async function getFeedItems(sectionSlug?: string, limit = 50) {
   "use cache";
   cacheTag(CONTENT_TAG);
-  cacheLife("minutes");
+  cacheLife("news");
   const db = createPublicClient();
   if (!db) return { category: null as Category | null, items: [] as (ArticleCard & { author_name: string | null; updated_at: string })[] };
   let category: Category | null = null;

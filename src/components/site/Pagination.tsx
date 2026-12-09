@@ -38,7 +38,16 @@ export function Pagination({ basePath, page, pages }: { basePath: string; page: 
   );
 }
 
-export function pageParam(sp: Record<string, string | string[] | undefined>) {
-  const raw = Array.isArray(sp.page) ? sp.page[0] : sp.page;
-  return Math.max(1, Math.min(500, Number(raw) || 1));
+export const MAX_PAGE = 500;
+
+/**
+ * Page number from the internal `/p/<n>` route segment. Public URLs stay
+ * `?page=<n>`: src/proxy.ts rewrites them to `/p/<n>` so listing pages never
+ * read searchParams and can be prerendered and served from the CDN.
+ * Returns null for anything but 2…MAX_PAGE (page 1 is the clean URL).
+ */
+export function pageSegment(raw: string): number | null {
+  if (!/^[1-9]\d{0,2}$/.test(raw)) return null;
+  const n = Number(raw);
+  return n >= 2 && n <= MAX_PAGE ? n : null;
 }

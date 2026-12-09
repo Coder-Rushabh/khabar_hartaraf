@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { DEFAULT_OG_IMAGE, OG_BASE, pageMetadata, truncateWords } from "@/lib/seo";
+import { DEFAULT_OG_IMAGE, OG_BASE, truncateWords } from "@/lib/seo";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
@@ -22,8 +22,8 @@ import {
 } from "@/lib/data";
 import { AvifPicture, GridCard, ListCard, NumberedItem, SectionHeader } from "@/components/site/Cards";
 import { CategoryListing } from "@/components/site/CategoryListing";
+import { SUBCATEGORY_PER_PAGE, subcategoryMetadata } from "./subcategory";
 import { ShareBar, ViewTracker } from "@/components/site/ClientBits";
-import { pageParam } from "@/components/site/Pagination";
 import { SocialEmbeds } from "@/components/site/SocialEmbeds";
 import { Ad } from "@/components/site/Ads";
 import { JsonLd, LOGO, articleAuthorSchema, breadcrumbSchema, toIST } from "@/lib/schema";
@@ -51,6 +51,9 @@ import {
 
 // Resolve on the server before streaming: real 404s and real permanent redirects.
 export const instant = false;
+// Fully prerendered: never reads the request, so every article is served from the
+// CDN cache. Sub-category ?page=N is rewritten to ./p/[n] by src/proxy.ts.
+export const ensureStatic = "navigation";
 
 /**
  * Two-segment URLs. The folder names are historical; the segments mean:
@@ -76,34 +79,26 @@ type Resolved =
   | { kind: "article"; article: Article }
   | null;
 
-async function resolve(first: string, second: string, page: number): Promise<Resolved> {
+async function resolve(first: string, second: string): Promise<Resolved> {
   // /<slug>/<number>
   if (/^\d{1,15}$/.test(second)) {
     const article = await getArticleByNumber(Number(second));
     if (article) return { kind: "article", article };
   }
   // /<section>/<sub-category>
-  const sub = await getCategoryPage(second, page, 13);
+  const sub = await getCategoryPage(second, 1, SUBCATEGORY_PER_PAGE);
   if (sub.category?.parent?.slug === first) return { kind: "subcategory", data: sub };
   // Old /<section>/<post-slug>
   const article = await getArticleBySlug(second);
   return article ? { kind: "article", article } : null;
 }
 
-export async function generateMetadata({ params, searchParams }: PageProps<"/[category]/[slug]">): Promise<Metadata> {
+export async function generateMetadata({ params }: PageProps<"/[category]/[slug]">): Promise<Metadata> {
   const { category, slug } = await params;
-  const page = pageParam(await searchParams);
-  const r = await resolve(safeDecode(category), safeDecode(slug), page);
+  const r = await resolve(safeDecode(category), safeDecode(slug));
   if (!r) return { title: "पेज नहीं मिला" };
 
-  if (r.kind === "subcategory") {
-    const c = r.data.category!;
-    return pageMetadata({
-      title: `${c.name} की ताज़ा खबरें${page > 1 ? ` – पेज ${page}` : ""}`,
-      description: c.description || `${c.name} से जुड़ी सभी ताज़ा हिंदी खबरें।`,
-      path: categoryPath(c) + (page > 1 ? `?page=${page}` : ""),
-    });
-  }
+  if (r.kind === "subcategory") return subcategoryMetadata(r.data.category!, 1);
 
   const a = r.article;
   const tagList = await getTags();
@@ -132,22 +127,18 @@ export async function generateMetadata({ params, searchParams }: PageProps<"/[ca
   };
 }
 
-export default async function Page({ params, searchParams }: PageProps<"/[category]/[slug]">) {
+export default async function Page({ params }: PageProps<"/[category]/[slug]">) {
   const { category, slug } = await params;
   const section = safeDecode(category);
   const key = safeDecode(slug);
-  const page = pageParam(await searchParams);
-  const r = await resolve(section, key, page);
+  const r = await resolve(section, key);
 
   if (!r) {
     const to = await getRedirect(`/${section}/${key}`);
     if (to) permanentRedirect(to);
     notFound();
   }
-  if (r.kind === "subcategory") {
-    if (page > r.data.articles.pages) notFound();
-    return <CategoryListing data={r.data} />;
-  }
+  if (r.kind === "subcategory") return <CategoryListing data={r.data} />;
 
   // Old structure, edited slug or wrong case → the one canonical address (301/308).
   const path = articlePath(r.article);
