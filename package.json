@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
     "db:start": "\"./node_modules/@supabase/cli-windows-x64/bin/supabase.exe\" start",
@@ -32,7 +32,7 @@
     "sharp": "^0.35.6"
   },
   "devDependencies": {
-    "@tailwindcss/turbopack": "^4.3.5",
+    "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^20",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19",

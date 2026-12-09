@@ -69,14 +69,6 @@ const nextConfig: NextConfig = {
     news: { stale: 300, revalidate: 900, expire: 86400 },
   },
   partialPrefetching: true,
-  turbopack: {
-    rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
-      },
-    },
-  },
   images: {
     // AVIF first (~20–30% smaller than WebP), WebP fallback for older browsers.
     formats: ["image/avif", "image/webp"],
