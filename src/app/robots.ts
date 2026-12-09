@@ -14,7 +14,14 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
     .map((l) => l.trim())
     .filter((l) => l.startsWith("/"));
   return {
-    rules: { userAgent: "*", allow: "/", disallow: ["/admin", "/search", "/api/", ...extraDisallow] },
+    rules: {
+      userAgent: "*",
+      allow: "/",
+      disallow: ["/admin", "/search", "/api/", ...extraDisallow],
+      // Content Signals (https://contentsignals.org): appear in search and AI answers
+      // (with links back), but don't use the stories to train AI models.
+      other: { "Content-Signal": "search=yes, ai-input=yes, ai-train=no" },
+    },
     sitemap: [`${SITE_URL}/sitemap.xml`, `${SITE_URL}/news-sitemap.xml`],
   };
 }

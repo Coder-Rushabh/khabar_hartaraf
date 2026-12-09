@@ -67,6 +67,7 @@ export function SearchBox({ defaultValue = "", autoFocus }: { defaultValue?: str
       <div className="flex overflow-hidden rounded-full border border-line bg-surface shadow-sm focus-within:border-brand">
         <input
           name="q"
+          toolparamdescription="Words to search for, in Hindi or English."
           value={q}
           onChange={(e) => {
             setQ(e.target.value);

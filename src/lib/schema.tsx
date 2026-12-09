@@ -1,6 +1,7 @@
+import { SITE_DESCRIPTION } from "./seo";
 import { SITE_URL } from "./supabase/env";
-import type { Author, SiteSettings } from "./types";
-import { authorPath } from "./utils";
+import type { ArticleCard, Author, Category, SiteSettings, Video } from "./types";
+import { articlePath, authorPath, categoryPath, videoPath } from "./utils";
 
 /** ISO 8601 in Indian Standard Time, e.g. 2026-11-26T10:30:00+05:30 */
 export function toIST(iso: string | null | undefined) {
@@ -15,15 +16,33 @@ export function organizationSchema(s: SiteSettings) {
   const sameAs = [s.facebook_url, s.instagram_url, s.twitter_url, s.youtube_url, s.telegram_url, s.whatsapp_url].filter(Boolean);
   return {
     "@context": "https://schema.org",
-    "@type": "NewsMediaOrganization",
+    // NewsMediaOrganization is a subtype of Organization; naming both lets parsers that
+    // only look for the plain "Organization" type still find this node.
+    "@type": ["NewsMediaOrganization", "Organization"],
     "@id": `${SITE_URL}/#organization`,
     name: s.site_name,
+    alternateName: "Khabar Hartaraf",
     legalName: s.org_legal_name ?? undefined,
+    description: s.tagline || SITE_DESCRIPTION,
     url: SITE_URL,
     logo: LOGO,
+    image: LOGO,
+    foundingDate: s.org_founded ?? undefined,
+    areaServed: { "@type": "Country", name: "India" },
+    knowsLanguage: "hi-IN",
     sameAs: sameAs.length ? sameAs : undefined,
     email: s.contact_email ?? undefined,
     telephone: s.org_phone ?? undefined,
+    contactPoint: s.contact_email || s.org_phone
+      ? {
+          "@type": "ContactPoint",
+          contactType: "customer support",
+          email: s.contact_email ?? undefined,
+          telephone: s.org_phone ?? undefined,
+          url: `${SITE_URL}/contact`,
+          availableLanguage: ["hi", "en"],
+        }
+      : undefined,
     address: s.org_address ? { "@type": "PostalAddress", streetAddress: s.org_address, addressCountry: "IN" } : undefined,
     publishingPrinciples: `${SITE_URL}/editorial-policy`,
     correctionsPolicy: `${SITE_URL}/corrections`,
@@ -93,6 +112,87 @@ export function breadcrumbSchema(items: { name: string; path: string }[]) {
       name: it.name,
       item: `${SITE_URL}${it.path === "/" ? "" : it.path}`,
     })),
+  };
+}
+
+/**
+ * Homepage graph: the page itself (CollectionPage), the stories it shows
+ * (ItemList of NewsArticle), the section links (SiteNavigationElement) and the
+ * video rail (ItemList of VideoObject). Only describes what is visibly on the page.
+ */
+export function homePageSchema(s: SiteSettings, stories: ArticleCard[], categories: Category[], videos: Video[], title: string, description: string) {
+  const page = `${SITE_URL}/#webpage`;
+  const tops = categories.filter((c) => !c.parent_id);
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "CollectionPage",
+        "@id": page,
+        url: `${SITE_URL}/`,
+        name: title,
+        description,
+        inLanguage: "hi-IN",
+        isPartOf: { "@id": `${SITE_URL}/#website` },
+        about: { "@id": `${SITE_URL}/#organization` },
+        publisher: { "@id": `${SITE_URL}/#organization` },
+        primaryImageOfPage: stories[0]?.cover_image_url ? { "@type": "ImageObject", url: stories[0].cover_image_url } : undefined,
+        dateModified: toIST(stories[0]?.published_at),
+        mainEntity: { "@id": `${SITE_URL}/#top-stories` },
+        hasPart: tops.length ? { "@id": `${SITE_URL}/#sections` } : undefined,
+      },
+      {
+        "@type": "ItemList",
+        "@id": `${SITE_URL}/#top-stories`,
+        name: "प्रमुख खबरें",
+        itemListOrder: "https://schema.org/ItemListOrderDescending",
+        numberOfItems: stories.length,
+        itemListElement: stories.map((a, i) => ({
+          "@type": "ListItem",
+          position: i + 1,
+          item: {
+            "@type": "NewsArticle",
+            "@id": `${SITE_URL}${articlePath(a)}`,
+            url: `${SITE_URL}${articlePath(a)}`,
+            headline: a.title,
+            description: a.excerpt ?? undefined,
+            image: a.cover_image_url ?? undefined,
+            datePublished: toIST(a.published_at),
+            articleSection: a.category?.name,
+            inLanguage: "hi-IN",
+            publisher: { "@id": `${SITE_URL}/#organization` },
+          },
+        })),
+      },
+      ...(tops.length
+        ? [{
+            "@type": "SiteNavigationElement",
+            "@id": `${SITE_URL}/#sections`,
+            name: "सभी सेक्शन",
+            hasPart: tops.map((c) => ({ "@type": "WebPage", name: c.name, url: `${SITE_URL}${categoryPath(c.slug)}` })),
+          }]
+        : []),
+      ...(videos.length
+        ? [{
+            "@type": "ItemList",
+            "@id": `${SITE_URL}/#videos`,
+            name: "वीडियो",
+            itemListElement: videos.map((v, i) => ({
+              "@type": "ListItem",
+              position: i + 1,
+              item: {
+                "@type": "VideoObject",
+                name: v.title,
+                description: v.description ?? v.title,
+                thumbnailUrl: [`https://i.ytimg.com/vi/${v.youtube_id}/hqdefault.jpg`],
+                uploadDate: toIST(v.created_at),
+                embedUrl: `https://www.youtube-nocookie.com/embed/${v.youtube_id}`,
+                url: `${SITE_URL}${videoPath(v.slug)}`,
+              },
+            })),
+          }]
+        : []),
+    ],
   };
 }
 

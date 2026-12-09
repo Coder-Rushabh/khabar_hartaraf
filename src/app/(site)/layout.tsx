@@ -9,6 +9,7 @@ import { ViewTransition } from "react";
 import { CoverMorph } from "@/components/site/CoverMorph";
 import { NavProgress } from "@/components/ui/NavProgress";
 import { Toaster } from "@/components/ui/Toaster";
+import { WebMcpTools } from "@/components/site/WebMcpTools";
 
 const ADSENSE_CLIENT = "ca-pub-3308512152073182";
 
@@ -33,6 +34,7 @@ export default async function SiteLayout({ children }: LayoutProps<"/">) {
       <InstallPrompt />
       <CoverMorph />
       <Toaster />
+      <WebMcpTools />
       <AdSenseLoader client={ADSENSE_CLIENT} />
       <TrackingCodes gaId={settings.ga_measurement_id} headCode={settings.head_code} />
     </>
