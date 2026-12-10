@@ -86,6 +86,12 @@ async function getRules(url: string, key: string) {
  *    login page. Real authorization happens in the admin layout, actions and RLS.
  */
 export async function proxy(request: NextRequest) {
+  // Images are served as-is on any host and protocol. next/image fetches local
+  // files (/brand/logo.png…) through this proxy with no headers, so Next marks them
+  // plain HTTP on the server's own hostname; redirecting that sends the optimizer to a
+  // private address it refuses (400 "url" parameter is not allowed) and logos break.
+  if (/\.(png|jpe?g|webp|avif|gif|svg|ico)$/i.test(request.nextUrl.pathname)) return NextResponse.next();
+
   // Enforce HTTPS in production when the hosting proxy reports a plain-HTTP request
   // (HSTS in next.config.ts then keeps browsers on HTTPS).
   if (process.env.NODE_ENV === "production" && request.headers.get("x-forwarded-proto") === "http") {
