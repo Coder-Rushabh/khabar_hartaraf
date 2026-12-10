@@ -1,6 +1,52 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { AUTH_COOKIE_OPTIONS, capCookie, getSupabaseEnv } from "@/lib/supabase/env";
+import { GATE_COOKIE, GATE_COOKIE_OPTIONS, entryKey, gateOpen, gateToken, isEntryPath } from "@/lib/admin-gate";
+
+const isProd = process.env.NODE_ENV === "production";
+
+// The admin panel runs only our own code: no third-party scripts, never framed,
+// never indexed or cached. Set here rather than in next.config.ts so a hidden
+// /admin (see src/lib/admin-gate.ts) answers with exactly the headers of any
+// other 404 and doesn't give itself away.
+const ADMIN_HEADERS: Record<string, string> = {
+  "Content-Security-Policy": [
+    "default-src 'self'",
+    `script-src 'self' 'unsafe-inline'${isProd ? "" : " 'unsafe-eval'"}`,
+    "style-src 'self' 'unsafe-inline'",
+    `img-src 'self' data: blob: https:${isProd ? "" : " http://127.0.0.1:* http://localhost:*"}`,
+    "font-src 'self' data:",
+    `connect-src 'self' https: ${isProd ? "" : "http://127.0.0.1:* http://localhost:* ws:"}`.trim(),
+    // Editor previews of embeds; keep in sync with EMBED_FRAME_HOSTS in src/lib/embeds.ts.
+    "frame-src https://www.youtube.com https://www.youtube-nocookie.com https://platform.twitter.com https://www.instagram.com https://www.facebook.com https://www.threads.net https://www.threads.com https://player.vimeo.com https://www.dailymotion.com",
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "object-src 'none'",
+    "form-action 'self'",
+  ].join("; "),
+  "X-Frame-Options": "DENY",
+  "X-Robots-Tag": "noindex, nofollow",
+  // Private pages: never stored by the browser's back/forward cache, a CDN or a shared proxy.
+  "Cache-Control": "private, no-store",
+  // Don't send admin URLs (or the hidden entry path) to other sites.
+  "Referrer-Policy": "same-origin",
+};
+
+/** Admin headers on every admin response, and keep the hidden-admin cookie fresh while the panel is used. */
+async function forAdmin(res: NextResponse) {
+  for (const [k, v] of Object.entries(ADMIN_HEADERS)) res.headers.set(k, v);
+  const key = entryKey();
+  if (key) res.cookies.set(GATE_COOKIE, await gateToken(key), GATE_COOKIE_OPTIONS);
+  return res;
+}
+
+/** Same response as any unknown address: the site's 404 page. */
+function notFound(request: NextRequest) {
+  const url = request.nextUrl.clone();
+  url.pathname = "/this-page-does-not-exist";
+  url.search = "";
+  return NextResponse.rewrite(url);
+}
 
 // ---------------------------------------------------------------------------
 // Redirects managed in Admin → Redirects (exact 301 / 302 codes).
@@ -53,6 +99,17 @@ export async function proxy(request: NextRequest) {
 
   const { pathname } = request.nextUrl;
 
+  // Hidden admin: the secret entry address opens the gate, then the login page.
+  if (isEntryPath(pathname)) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/admin/login";
+    url.search = "";
+    return forAdmin(NextResponse.redirect(url));
+  }
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) {
+    if (!(await gateOpen(request.cookies.get(GATE_COOKIE)?.value))) return notFound(request);
+  }
+
   // Content negotiation: agents asking for Markdown get the homepage as Markdown.
   if (pathname === "/") {
     if (prefersMarkdown(request.headers.get("accept"))) {
@@ -66,9 +123,10 @@ export async function proxy(request: NextRequest) {
   }
 
   const env = getSupabaseEnv();
-  if (!env) return NextResponse.next();
+  const isAdmin = pathname === "/admin" || pathname.startsWith("/admin/");
+  if (!env) return isAdmin ? forAdmin(NextResponse.next()) : NextResponse.next();
 
-  if (!pathname.startsWith("/admin")) {
+  if (!isAdmin) {
     const map = await getRules(env.url, env.key);
     const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
     const rule = map?.get(path) ?? map?.get(decodeURIComponentSafe(path));
@@ -100,7 +158,7 @@ export async function proxy(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = "/admin/login";
     url.search = "";
-    return NextResponse.redirect(url);
+    return forAdmin(NextResponse.redirect(url));
   }
   // "denied" = signed in but not news staff (e.g. a user of the other app sharing
   // this Supabase project) — let them see the login page instead of looping.
@@ -108,9 +166,9 @@ export async function proxy(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = "/admin";
     url.search = "";
-    return NextResponse.redirect(url);
+    return forAdmin(NextResponse.redirect(url));
   }
-  return response;
+  return forAdmin(response);
 }
 
 /**

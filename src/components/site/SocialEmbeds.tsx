@@ -51,7 +51,7 @@ function quote(className: string, attrs: Record<string, string>, href: string, t
 }
 
 export function SocialEmbeds({ selector = ".article-body" }: { selector?: string }) {
-  const consent = useConsent();
+  const consent = useConsent("social");
   useEffect(() => {
     if (!consent) return;
     // The story body can be split into several blocks (e.g. around "यह भी पढ़ें").

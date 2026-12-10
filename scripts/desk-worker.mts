@@ -9,9 +9,10 @@
  *   1. claims it (status → processing)
  *   2. runs `claude -p` with only WebSearch + WebFetch to research and write an original story
  *   3. checks phrase overlap against the original article and the sources used (one automatic rewrite if too close)
- *   4. inserts the story into news_articles as "review" (or "draft" if still too close) — signed in as the
+ *   4. checks dates: no "आज"/"कल", and every day name matches its date (one automatic fix if not)
+ *   5. inserts the story into news_articles as "review" (or "draft" if still too close or dates are off) — signed in as the
  *      News Desk reporter account, so the normal permissions apply and nothing can be published
- *   5. records the result on the item (status → drafted / failed)
+ *   6. records the result on the item (status → drafted / failed)
  *
  * Config: .env.local (Supabase URL + anon key) and .env.desk (DESK_EMAIL, DESK_PASSWORD, optional tuning).
  */
@@ -21,6 +22,7 @@ import os from "node:os";
 import path from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import sanitizeHtml from "sanitize-html";
+import { calendarLines, describeDay, describeProblems, findDateProblems, type DateProblem } from "../src/lib/date-check.ts";
 
 // ------------------------------------------------------------------ config
 
@@ -204,16 +206,22 @@ function researchPrompt(item: Item, categories: Category[]) {
   const lang = item.source?.language ?? "hi";
   const language =
     lang === "same" ? "the same language as the original article" : LANGUAGE_NAME[lang] ?? LANGUAGE_NAME.hi;
-  const today = new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "long" });
+  const now = new Date();
+  const published = item.published_at ? new Date(item.published_at) : null;
   return [
-    `Today is ${today} (India).`,
+    `Today is ${describeDay(now)}, India time. Day names for nearby dates — copy them from here, never work them out:`,
+    ...calendarLines(now),
+    ``,
+    `The story will be published later and read for years, so never write "आज", "कल", "today", "yesterday" or`,
+    `"this week": write the date ("${describeDay(now).split(" (")[0]} को"). When a source says "today" or "yesterday",`,
+    `that is relative to the SOURCE's own publish date, not to today — convert it to a date.`,
     ``,
     `Write an original news story in ${language} about this item from the "${item.source?.name ?? "unknown"}" RSS feed.`,
     ``,
     `<feed_item>`,
     `Headline: ${item.title}`,
     `Link: ${item.link}`,
-    item.published_at ? `Published: ${item.published_at}` : ``,
+    published && !Number.isNaN(published.getTime()) ? `Published: ${describeDay(published)}` : ``,
     item.summary ? `Summary: ${item.summary}` : ``,
     `</feed_item>`,
     ``,
@@ -235,6 +243,26 @@ function rewritePrompt(draft: Draft, phrases: string[]) {
     `Rewrite the story so the wording and sentence structure are clearly your own, keeping exactly the same facts,`,
     `language, attribution and sources. Change the order and structure of paragraphs too. Direct quotes from people may stay`,
     `only if they are attributed. Return all fields again (keep the sources list unchanged).`,
+    ``,
+    `<draft>`,
+    JSON.stringify(draft),
+    `</draft>`,
+  ].join("\n");
+}
+
+function datesPrompt(draft: Draft, problems: DateProblem[]) {
+  return [
+    `This draft news story has date problems:`,
+    ``,
+    describeProblems(problems),
+    ``,
+    `Today is ${describeDay(new Date())}, India time. Day names for nearby dates:`,
+    ...calendarLines(new Date(), 14, 7),
+    ``,
+    `Fix only these: replace relative words ("आज", "कल", "today"…) with the actual date, put the date next to every`,
+    `day name, and correct any day name that doesn't match its date (use the list above). If you can't tell which date`,
+    `an event happened on, drop the day word and say so in editor_notes. Change nothing else. Return all fields again`,
+    `(keep the sources list unchanged).`,
     ``,
     `<draft>`,
     JSON.stringify(draft),
@@ -401,7 +429,24 @@ async function writeStory(item: Item, categories: Category[]) {
     run = again;
     check = overlap(run.draft.content_html, texts);
   }
-  return { run, cost, ms, check, flagged: check.score > MAX_OVERLAP };
+
+  // Dates: relative day words and day names that don't match their date.
+  let dates = findDateProblems(`${run.draft.title} ${run.draft.excerpt} ${run.draft.content_html}`);
+  if (dates.length) {
+    log(`  ⚠ ${dates.length} date problem(s) — asking for a fix`);
+    const fixed = await runClaude(datesPrompt(run.draft, dates), { tools: [] });
+    fixed.draft.sources = run.draft.sources;
+    cost += fixed.cost;
+    ms += fixed.durationMs;
+    // Keep the fix only if it didn't bring the wording back towards the source.
+    const recheck = overlap(fixed.draft.content_html, texts);
+    if (recheck.score <= Math.max(MAX_OVERLAP, check.score)) {
+      run = fixed;
+      check = recheck;
+    }
+    dates = findDateProblems(`${run.draft.title} ${run.draft.excerpt} ${run.draft.content_html}`);
+  }
+  return { run, cost, ms, check, dates, flagged: check.score > MAX_OVERLAP || dates.length > 0 };
 }
 
 async function processItem(ctx: Ctx, item: Item, categories: Category[]) {
@@ -417,7 +462,7 @@ async function processItem(ctx: Ctx, item: Item, categories: Category[]) {
 
   log(`▶ ${item.title}`);
   try {
-    const { run, cost, ms, check, flagged } = await writeStory(item, categories);
+    const { run, cost, ms, check, dates, flagged } = await writeStory(item, categories);
     const d = run.draft;
 
     const content = clean(d.content_html);
@@ -428,6 +473,7 @@ async function processItem(ctx: Ctx, item: Item, categories: Category[]) {
     const notes = [
       d.verified ? "" : "⚠ Core facts were NOT confirmed by two independent sources.",
       check.checked ? "" : "⚠ Originality could not be checked (sources could not be downloaded).",
+      dates.length ? `⚠ Check dates before publishing:\n${describeProblems(dates)}` : "",
       d.editor_notes?.trim(),
     ]
       .filter(Boolean)
@@ -471,7 +517,8 @@ async function processItem(ctx: Ctx, item: Item, categories: Category[]) {
         },
       })
       .eq("id", item.id);
-    log(`  ✔ submitted as ${flagged ? "DRAFT (too close to source)" : "in review"} — ${(check.score * 100).toFixed(1)}% overlap, $${cost.toFixed(2)}`);
+    const why = [check.score > MAX_OVERLAP && "too close to source", dates.length && "dates need checking"].filter(Boolean).join(", ");
+    log(`  ✔ submitted as ${flagged ? `DRAFT (${why})` : "in review"} — ${(check.score * 100).toFixed(1)}% overlap, $${cost.toFixed(2)}`);
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     log(`  ✖ ${message}`);
@@ -513,7 +560,7 @@ async function testRun(url: string) {
     attempts: 0,
     source: { id: "test", name: new URL(url).hostname, language: lang, category_id: null },
   };
-  const { run, cost, ms, check, flagged } = await writeStory(item, []);
+  const { run, cost, ms, check, dates, flagged } = await writeStory(item, []);
   const out = path.join(CLAUDE_CWD, `test-${Date.now()}.json`);
   writeFileSync(out, JSON.stringify({ ...run.draft, content_html: clean(run.draft.content_html), check }, null, 2));
   console.log(`\n${run.draft.title}\n${"─".repeat(60)}\n${run.draft.excerpt}\n`);
@@ -525,6 +572,7 @@ async function testRun(url: string) {
       `checked against ${check.checked ? "sources" : "nothing (could not download)"} · ${Math.round(ms / 1000)}s · $${cost.toFixed(2)} · ${run.model}`,
   );
   console.log(`Editor notes: ${run.draft.editor_notes}`);
+  if (dates.length) console.log(`Date problems left:\n${describeProblems(dates)}`);
   console.log(`\nFull JSON: ${out}`);
 }
 

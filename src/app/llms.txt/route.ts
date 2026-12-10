@@ -1,6 +1,7 @@
 import { getCategories, getSettings } from "@/lib/data";
 import { SITE_URL } from "@/lib/supabase/env";
 import { categoryPath } from "@/lib/utils";
+import { SITE_DESCRIPTION } from "@/lib/seo";
 
 /**
  * /llms.txt: a Markdown summary of the site for AI agents and LLMs
@@ -14,7 +15,7 @@ export async function GET() {
   const lines = [
     `# ${settings.site_name}`,
     "",
-    `> ${settings.tagline || "देश, दुनिया, राजनीति, खेल, मनोरंजन और बिजनेस की ताज़ा हिंदी खबरें।"} Hindi-language news website (hi-IN).`,
+    `> ${settings.tagline || SITE_DESCRIPTION} Hindi-language news website (hi-IN).`,
     "",
     "Every article page carries NewsArticle structured data (JSON-LD) with headline, author, publish and update dates.",
     "",

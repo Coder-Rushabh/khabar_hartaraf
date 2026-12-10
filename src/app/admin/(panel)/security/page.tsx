@@ -17,13 +17,16 @@ const LABEL: Record<string, string> = {
   login_failed: "Failed sign-in",
   login_locked: "Sign-in blocked (locked)",
   login_ok: "Signed in",
+  mfa_failed: "Wrong two-step code",
+  mfa_enrolled: "Two-step login turned on",
+  mfa_removed: "Two-step login removed",
   staff_added: "Staff added",
   staff_removed: "Staff removed",
   role_changed: "Role changed",
   site_code_changed: "Site code / tracking changed",
   ad_code_changed: "Ad code changed",
 };
-const ALERT = new Set(["login_failed", "login_locked", "staff_added", "role_changed", "site_code_changed", "ad_code_changed"]);
+const ALERT = new Set(["login_failed", "login_locked", "mfa_failed", "mfa_removed", "staff_added", "role_changed", "site_code_changed", "ad_code_changed"]);
 
 function describe(e: Event) {
   const d = e.detail ?? {};
@@ -53,7 +56,7 @@ export default async function SecurityPage(props: PageProps<"/admin/security">) 
   if (only) list = list.eq("kind", only);
   const [{ data, error }, { data: recentFails }, { data: staff }] = await Promise.all([
     list,
-    supabase.from("news_security_events").select("email,ip").in("kind", ["login_failed", "login_locked"]).gte("created_at", since).limit(2000),
+    supabase.from("news_security_events").select("email,ip").in("kind", ["login_failed", "login_locked", "mfa_failed"]).gte("created_at", since).limit(2000),
     supabase.from("news_profiles").select("id,email,full_name"),
   ]);
   const events = (data as Event[] | null) ?? [];
@@ -75,8 +78,8 @@ export default async function SecurityPage(props: PageProps<"/admin/security">) 
       <div>
         <h1 className="text-2xl font-extrabold">Security log</h1>
         <p className="mt-1 text-sm text-muted">
-          Sign-ins, lockouts, team and role changes, and changes to code that runs on every page. After 5 wrong passwords an
-          account is locked for 15 minutes; after 20 from one address, that address is blocked.
+          Sign-ins, lockouts, team and role changes, and changes to code that runs on every page. After 5 wrong passwords or
+          two-step codes an account is locked for 15 minutes; after 20 from one address, that address is blocked.
         </p>
       </div>
 

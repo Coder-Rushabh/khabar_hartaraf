@@ -29,10 +29,23 @@ export function CategoryListing({ data }: { data: CategoryPage }) {
             <Link href={categoryPath(category.parent.slug)} className="hover:text-brand">{category.parent.name}</Link>
           </>
         )}
+        <span aria-hidden>/</span>
+        {first ? (
+          <span aria-current="page" className="font-semibold text-ink">{category.name}</span>
+        ) : (
+          <>
+            <Link href={path} className="hover:text-brand">{category.name}</Link>
+            <span aria-hidden>/</span>
+            <span aria-current="page" className="font-semibold text-ink">पेज {articles.page}</span>
+          </>
+        )}
       </nav>
       <header className="mb-5 border-l-4 pl-4" style={{ borderColor: category.color }}>
-        <h1 className="text-2xl font-extrabold sm:text-3xl">{category.name}</h1>
-        {category.description && <p className="mt-1 text-muted">{category.description}</p>}
+        <h1 className="text-2xl font-extrabold sm:text-3xl">
+          {category.name}
+          {!first && <span className="font-bold text-muted"> – पेज {articles.page}</span>}
+        </h1>
+        {first && category.description && <p className="mt-1 text-muted">{category.description}</p>}
       </header>
 
       {children.length > 0 && (

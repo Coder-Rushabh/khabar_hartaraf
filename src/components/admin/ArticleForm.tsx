@@ -236,6 +236,18 @@ export function ArticleForm({
             <input id="published_local" type="datetime-local" value={publishedLocal} onChange={(e) => setPublishedLocal(e.target.value)} className={inputCls} />
             <p className={hint}>Indian Standard Time (UTC+05:30). Empty = now. A future time schedules the story to go live automatically.</p>
           </div>
+          {!isReporter && !isPublished && (
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" name="dates_checked" className="mt-1" />
+              <span>
+                Dates checked
+                <span className={`block ${hint}`}>
+                  Publishing is stopped when the story says “आज”/“कल” or a day name doesn’t match its date. Tick this only if
+                  you’ve checked and they are right (e.g. inside a quote).
+                </span>
+              </span>
+            </label>
+          )}
           <FormMessage state={state} />
           <SubmitButton className="min-h-11 w-full gap-2">
             Save <ShortcutHint keys={["mod", "S"]} className="opacity-80 [&_kbd]:border-white/40 [&_kbd]:bg-transparent [&_kbd]:text-white" />

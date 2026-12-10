@@ -50,6 +50,9 @@ async function Shell({ children }: { children: React.ReactNode }) {
               <span className="block font-semibold">{profile.full_name ?? profile.email}</span>
               <span className="block text-xs capitalize text-muted">{profile.role}</span>
             </span>
+            <Link href="/admin/two-step" className="hidden min-h-10 items-center rounded-md px-2 text-xs font-semibold text-muted hover:text-ink sm:inline-flex">
+              Two-step login
+            </Link>
             <form action={signOut}>
               <button className="min-h-10 rounded-md border border-line px-3 font-semibold hover:border-brand">Log out</button>
             </form>

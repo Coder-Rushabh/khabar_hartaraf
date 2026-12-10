@@ -1,7 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { ArticleCard as Card } from "@/lib/types";
-import { articlePath, canOptimize, cn, formatDate } from "@/lib/utils";
+import { articlePath, canOptimize, cn } from "@/lib/utils";
+import { DateTime } from "./DateTime";
 
 /**
  * Card image. `sizes` must describe the real rendered width at each breakpoint
@@ -133,7 +134,7 @@ export function OverlayCard({
         </Heading>
         {large && article.excerpt && <p className="mt-2 line-clamp-2 hidden text-white/85 sm:block">{article.excerpt}</p>}
         <div className="mt-3 flex items-center justify-between gap-3">
-          <time dateTime={article.published_at ?? undefined} className="text-xs text-white/75">{formatDate(article.published_at)}</time>
+          <DateTime iso={article.published_at} className="text-xs text-white/75" />
           <ReadFull variant="light" />
         </div>
       </div>
@@ -166,9 +167,7 @@ export function GridCard({
         {showExcerpt && article.excerpt && (
           <p className={cn("mt-1 line-clamp-2 text-sm", dark ? "text-white/85" : "text-muted")}>{article.excerpt}</p>
         )}
-        <time dateTime={article.published_at ?? undefined} className={cn("mt-1 block text-xs", dark ? "text-white/80" : "text-muted")}>
-          {formatDate(article.published_at)}
-        </time>
+        <DateTime iso={article.published_at} className={cn("mt-1 block text-xs", dark ? "text-white/80" : "text-muted")} />
         {/* mt-auto lines the buttons up across a row of cards */}
         <div className="mt-auto pt-3">
           <ReadFull variant={dark ? "light" : "button"} />
@@ -187,7 +186,7 @@ export function ListCard({ article }: { article: Card }) {
         <h3 className="line-clamp-3 text-[15px] font-bold leading-snug group-hover:text-brand">{article.title}</h3>
         {article.excerpt && <p className="mt-0.5 line-clamp-1 text-sm text-muted sm:line-clamp-2">{article.excerpt}</p>}
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5">
-          <time dateTime={article.published_at ?? undefined} className="text-xs text-muted">{formatDate(article.published_at)}</time>
+          <DateTime iso={article.published_at} className="text-xs text-muted" />
           <ReadFull variant="link" className="text-xs" />
         </div>
       </div>
@@ -211,7 +210,7 @@ export function StackCard({ article }: { article: Card }) {
         <CategoryTag article={article} className="hidden self-start sm:inline-block" />
         <h3 className="line-clamp-3 text-[15px] font-bold leading-snug group-hover:text-brand sm:mt-1.5 sm:text-base">{article.title}</h3>
         {article.excerpt && <p className="mt-0.5 line-clamp-1 text-sm text-muted sm:mt-1 sm:line-clamp-2">{article.excerpt}</p>}
-        <time dateTime={article.published_at ?? undefined} className="mt-1 block text-xs text-muted">{formatDate(article.published_at)}</time>
+        <DateTime iso={article.published_at} className="mt-1 block text-xs text-muted" />
         {/* phones: compact text link · tablet/desktop: button lined up at the card bottom */}
         <ReadFull variant="link" className="mt-1 self-start text-xs sm:hidden" />
         <div className="mt-auto hidden pt-3 sm:block">

@@ -4,12 +4,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { refresh, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { sanitizeContent } from "@/lib/links";
-import { requireAdmin, requireEditor, requireStaff } from "@/lib/auth";
+import { requireAdmin, requireEditor, requireGate, requireStaff } from "@/lib/auth";
 import { CONTENT_TAG } from "@/lib/data";
 import { InvalidField, bool, email, nullable, str, text, url, youtubeId, type FormState } from "@/lib/form";
-import { clientIp, hit, peek, reset } from "@/lib/rate-limit";
+import { clientIp } from "@/lib/rate-limit";
+import { clearFailures, countFailure, lockedMessage, logAuthEvent, loginWait } from "@/lib/auth-guard";
+import { describeProblems, findDateProblems } from "@/lib/date-check";
 import { createClient } from "@/lib/supabase/server";
-import { createPublicClient } from "@/lib/supabase/public";
 import { ensurePlaceholder } from "@/lib/placeholder";
 import { removeAvif } from "@/lib/avif";
 import { RESERVED_SLUGS, SLUG_RE, TRUST_PAGE_SLUGS, articlePath, categoryPath, slugify } from "@/lib/utils";
@@ -45,48 +46,35 @@ async function addRedirect(supabase: SupabaseClient, from: string, to: string) {
 
 // ---------------------------------------------------------------- auth
 
-// Brute-force protection. Supabase Auth also rate-limits, but it sees every
-// sign-in as coming from this server, so per-visitor limits must live here.
-const LOGIN_WINDOW = 15 * 60_000;
-const MAX_FAILS_PER_EMAIL = 5; // then that account is locked for the rest of the window
-const MAX_FAILS_PER_IP = 20; // then that address is blocked for the rest of the window
-
-/** Write to the security log (Admin → Security) and the server log. Never blocks sign-in. */
-async function logAuthEvent(kind: "login_failed" | "login_locked" | "login_ok", email: string, ip: string) {
-  console.warn(JSON.stringify({ security: kind, email, ip, at: new Date().toISOString() }));
-  try {
-    await createPublicClient()?.rpc("news_log_auth_event", { p_kind: kind, p_email: email, p_ip: ip });
-  } catch {
-    /* logging must not break sign-in */
-  }
-}
-
+// Brute-force protection (src/lib/auth-guard.ts). Supabase Auth also rate-limits,
+// but it sees every sign-in as coming from this server, so per-visitor limits live here.
 export async function signIn(_: FormState, fd: FormData): Promise<FormState> {
+  await requireGate(); // hidden admin: no gate cookie, no login endpoint
   const email = str(fd, "email").toLowerCase().slice(0, 200);
   const raw = fd.get("password");
   const password = typeof raw === "string" ? raw.slice(0, 200) : "";
   if (!email || !password) return { error: "Enter your email and password." };
 
   const ip = await clientIp();
-  const ipKey = `login:ip:${ip}`;
-  const emailKey = `login:email:${email}`;
-  const byIp = peek(ipKey, MAX_FAILS_PER_IP);
-  const byEmail = peek(emailKey, MAX_FAILS_PER_EMAIL);
-  if (!byIp.ok || !byEmail.ok) {
+  const wait = await loginWait(email, ip);
+  if (wait > 0) {
     await logAuthEvent("login_locked", email, ip);
-    const minutes = Math.ceil(Math.max(byIp.retryAfter, byEmail.retryAfter) / 60);
-    return { error: `Too many failed attempts. Sign-in is locked — try again in ${minutes} minute${minutes === 1 ? "" : "s"}.` };
+    return { error: lockedMessage(wait) };
   }
 
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) {
-    hit(ipKey, MAX_FAILS_PER_IP, LOGIN_WINDOW);
-    hit(emailKey, MAX_FAILS_PER_EMAIL, LOGIN_WINDOW);
+    countFailure(email, ip);
     await logAuthEvent("login_failed", email, ip);
     return { error: "Incorrect email or password." };
   }
-  reset(emailKey);
+
+  // Two-step login: the password alone isn't enough once an authenticator is set up.
+  const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (aal?.nextLevel === "aal2" && aal.currentLevel !== "aal2") redirect("/admin/verify");
+
+  clearFailures(email);
   await logAuthEvent("login_ok", email, ip);
   redirect("/admin");
 }
@@ -193,6 +181,19 @@ export async function saveArticle(_: FormState, fd: FormData): Promise<FormState
   const before = id
     ? ((await supabase.from("news_articles").select(PATH_FIELDS).eq("id", id).maybeSingle()).data as PathRow | null)
     : null;
+
+  // Editor review rule: a story goes live only with real dates. "आज"/"कल" is wrong
+  // for every later reader, and a day name must match its date. The editor can
+  // override after checking (e.g. "आज" inside a quote).
+  const goingLive = (status === "published" || status === "scheduled") && !["published", "scheduled"].includes(before?.status ?? "");
+  if (goingLive && !bool(fd, "dates_checked")) {
+    const problems = findDateProblems(`${title} ${row.excerpt ?? ""} ${row.content}`, published_at ? new Date(published_at) : new Date());
+    if (problems.length) {
+      return {
+        error: `Check the dates before publishing:\n${describeProblems(problems)}\nFix them, or tick “Dates checked” if they are right.`,
+      };
+    }
+  }
 
   // New stories carry an idempotency key from the form: a retried submit (lost
   // response on a flaky connection, double tap) opens the story already created

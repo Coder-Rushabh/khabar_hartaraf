@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { pageMetadata } from "@/lib/seo";
+import { pageMetadata, pagedDescription } from "@/lib/seo";
 import type { CategoryPage } from "@/lib/data";
 import { categoryPath } from "@/lib/utils";
 
@@ -9,7 +9,7 @@ export const SUBCATEGORY_PER_PAGE = 13;
 export function subcategoryMetadata(c: NonNullable<CategoryPage["category"]>, page: number): Metadata {
   return pageMetadata({
     title: `${c.name} की ताज़ा खबरें${page > 1 ? ` – पेज ${page}` : ""}`,
-    description: c.description || `${c.name} से जुड़ी सभी ताज़ा हिंदी खबरें।`,
+    description: pagedDescription(c.description || `${c.name} से जुड़ी सभी ताज़ा हिंदी खबरें।`, page),
     path: categoryPath(c) + (page > 1 ? `?page=${page}` : ""),
   });
 }

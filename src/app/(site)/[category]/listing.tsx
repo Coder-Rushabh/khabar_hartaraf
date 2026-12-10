@@ -4,7 +4,7 @@ import { getCategoryPage, getPage, getRedirect } from "@/lib/data";
 import { TrustPageView } from "@/lib/trust-pages";
 import { CategoryListing } from "@/components/site/CategoryListing";
 import { categoryPath, safeDecode } from "@/lib/utils";
-import { pageMetadata } from "@/lib/seo";
+import { pageMetadata, pagedDescription } from "@/lib/seo";
 
 export const CATEGORY_PER_PAGE = 13;
 
@@ -20,7 +20,7 @@ export async function categoryMetadata(rawSlug: string, page: number): Promise<M
   }
   return pageMetadata({
     title: `${category.name} की ताज़ा खबरें${page > 1 ? ` – पेज ${page}` : ""}`,
-    description: category.description || `${category.name} से जुड़ी सभी ताज़ा हिंदी खबरें पढ़ें।`,
+    description: pagedDescription(category.description || `${category.name} से जुड़ी सभी ताज़ा हिंदी खबरें पढ़ें।`, page),
     path: categoryPath(category) + (page > 1 ? `?page=${page}` : ""),
     alternates: { types: { "application/rss+xml": `${categoryPath(category)}/feed.xml` } },
   });

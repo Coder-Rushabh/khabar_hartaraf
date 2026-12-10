@@ -2,8 +2,13 @@ import type { Metadata } from "next";
 
 export const SITE_NAME = "खबर हरतरफ";
 export const HOME_TITLE = "खबर हरतरफ – Hindi News, ताज़ा खबरें, Breaking News in Hindi";
-export const SITE_DESCRIPTION =
-  "खबर हरतरफ पर पढ़ें देश, दुनिया, राजनीति, खेल, मनोरंजन और बिजनेस की ताज़ा हिंदी खबरें।";
+/**
+ * The site's sections as named in copy (meta description, manifest, llms.txt).
+ * Keep in step with Admin → Categories: name only sections that exist, or the
+ * description promises pages search engines and readers can't find.
+ */
+export const SECTIONS_PHRASE = "राजनीति, दुनिया और एंटरटेनमेंट";
+export const SITE_DESCRIPTION = `खबर हरतरफ पर पढ़ें ${SECTIONS_PHRASE} की ताज़ा हिंदी खबरें।`;
 
 /** Open Graph defaults every page shares. A page's own `openGraph` replaces the layout's, so these are repeated here. */
 export const OG_BASE = { type: "website", locale: "hi_IN", siteName: SITE_NAME } as const;
@@ -41,6 +46,15 @@ export function pageMetadata({ title, description, path, alternates }: PageMetaI
     alternates: { ...alternates, canonical: path },
     openGraph: { ...OG_BASE, url: path, title, description, images: [DEFAULT_OG_IMAGE] },
   };
+}
+
+/**
+ * Meta description for page N of a listing: page 1 keeps the text as is, later
+ * pages say which page they are, so every paginated URL has its own description.
+ */
+export function pagedDescription(text: string, page: number) {
+  if (page <= 1) return text;
+  return `पेज ${page}: ${truncateWords(text, 150)}`;
 }
 
 /** Shortens text to at most `max` characters, ending on a whole word, with "…" when cut. */

@@ -26,6 +26,7 @@ import { SUBCATEGORY_PER_PAGE, subcategoryMetadata } from "./subcategory";
 import { ShareBar, ViewTracker } from "@/components/site/ClientBits";
 import { SocialEmbeds } from "@/components/site/SocialEmbeds";
 import { Ad } from "@/components/site/Ads";
+import { DateTime } from "@/components/site/DateTime";
 import { JsonLd, LOGO, articleAuthorSchema, breadcrumbSchema, toIST } from "@/lib/schema";
 import { SITE_URL } from "@/lib/supabase/env";
 import { applyLinkPolicy, bodyImageUrls } from "@/lib/links";
@@ -42,7 +43,6 @@ import {
   authorPath,
   canOptimize,
   categoryPath,
-  formatDateTime,
   readingMinutes,
   safeDecode,
   stripHtml,
@@ -253,9 +253,9 @@ async function ArticleView({ article, path }: { article: Article; path: string }
                 <p className="font-bold">{byline}</p>
               )}
               <p className="text-muted">
-                <span>प्रकाशित: <time dateTime={toIST(article.published_at)}>{formatDateTime(article.published_at)}</time></span>
+                <span>प्रकाशित: <DateTime iso={article.published_at} withTime /></span>
                 {updated && (
-                  <span> · अपडेट: <time dateTime={toIST(updated)}>{formatDateTime(updated)}</time></span>
+                  <span> · अपडेट: <DateTime iso={updated} withTime /></span>
                 )}
                 <span> · {readingMinutes(article.content)} मिनट</span>
               </p>
@@ -275,7 +275,7 @@ async function ArticleView({ article, path }: { article: Article; path: string }
           <div className="mt-4 rounded-md border-l-4 border-accent bg-accent/10 p-3 text-sm" role="note">
             {updates.map((n) => (
               <p key={n.id}>
-                <b>अपडेट ({formatDateTime(n.created_at)}):</b> {n.body}
+                <b>अपडेट (<DateTime iso={n.created_at} withTime />):</b> {n.body}
               </p>
             ))}
           </div>
@@ -325,7 +325,7 @@ async function ArticleView({ article, path }: { article: Article; path: string }
           <aside className="mt-8 rounded-md border border-line bg-page p-4 text-sm" aria-label="सुधार">
             {corrections.map((n) => (
               <p key={n.id} className="mt-2 first:mt-0">
-                <b className="text-brand">सुधार ({formatDateTime(n.created_at)}):</b> {n.body}
+                <b className="text-brand">सुधार (<DateTime iso={n.created_at} withTime />):</b> {n.body}
               </p>
             ))}
             <p className="mt-2 text-xs text-muted">

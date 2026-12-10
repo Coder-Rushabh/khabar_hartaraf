@@ -28,29 +28,6 @@ const securityHeaders = [
   ...(isProd ? [{ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" }] : []),
 ];
 
-// The admin panel runs only our own code: no third-party scripts, never framed, never indexed.
-const adminHeaders = [
-  {
-    key: "Content-Security-Policy",
-    value: [
-      "default-src 'self'",
-      `script-src 'self' 'unsafe-inline'${isProd ? "" : " 'unsafe-eval'"}`,
-      "style-src 'self' 'unsafe-inline'",
-      `img-src 'self' data: blob: https:${isProd ? "" : " http://127.0.0.1:* http://localhost:*"}`,
-      "font-src 'self' data:",
-      `connect-src 'self' https: ${isProd ? "" : "http://127.0.0.1:* http://localhost:* ws:"}`.trim(),
-      // Editor previews of embeds; keep in sync with EMBED_FRAME_HOSTS in src/lib/embeds.ts.
-      "frame-src https://www.youtube.com https://www.youtube-nocookie.com https://platform.twitter.com https://www.instagram.com https://www.facebook.com https://www.threads.net https://www.threads.com https://player.vimeo.com https://www.dailymotion.com",
-      "frame-ancestors 'none'",
-      "base-uri 'self'",
-      "object-src 'none'",
-      "form-action 'self'",
-    ].join("; "),
-  },
-  { key: "X-Frame-Options", value: "DENY" },
-  { key: "X-Robots-Tag", value: "noindex, nofollow" },
-];
-
 const nextConfig: NextConfig = {
   poweredByHeader: false, // don't advertise the framework
   productionBrowserSourceMaps: false, // never ship source maps to visitors
@@ -58,8 +35,8 @@ const nextConfig: NextConfig = {
     // Later entries override earlier ones for the same header key.
     return [
       { source: "/:path*", headers: securityHeaders },
-      { source: "/admin", headers: adminHeaders },
-      { source: "/admin/:path*", headers: adminHeaders },
+      // /admin's own headers (strict CSP, DENY framing, noindex, no-store) are set
+      // in src/proxy.ts, only for visitors past the hidden-admin gate.
     ];
   },
   cacheComponents: true,

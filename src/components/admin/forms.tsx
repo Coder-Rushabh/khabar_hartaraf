@@ -40,7 +40,7 @@ export function FormMessage({ state }: { state: FormState }) {
     <p
       role="status"
       className={cn(
-        "mt-3 rounded-md px-3 py-2 text-sm font-semibold",
+        "mt-3 whitespace-pre-line rounded-md px-3 py-2 text-sm font-semibold",
         state.error ? "bg-red-500/10 text-red-600" : "bg-green-500/10 text-green-700 dark:text-green-400",
       )}
     >

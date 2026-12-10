@@ -9,7 +9,7 @@ import { videoPath } from "@/lib/utils";
 
 export const metadata: Metadata = pageMetadata({
   title: "वीडियो",
-  description: "खबर हरतरफ के ताज़ा न्यूज़ वीडियो – देश, दुनिया, राजनीति, खेल और मनोरंजन की खबरें देखें।",
+  description: "खबर हरतरफ के ताज़ा न्यूज़ वीडियो – राजनीति, दुनिया और एंटरटेनमेंट की खबरें देखें।",
   path: "/video",
 });
 
