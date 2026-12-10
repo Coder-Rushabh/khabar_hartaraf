@@ -160,15 +160,15 @@ async function ArticleView({ article, path }: { article: Article; path: string }
   const skip = [article.id, ...(readNext ? [readNext.id] : [])];
   // "यह भी पढ़ें": the 3 newest stories from the same category (inside the body).
   const alsoRead = await getAlsoRead({ id: article.id, category_id: article.category_id }, 3, skip);
-  // "संबंधित खबरें" at the end: tag/category matches not already suggested above.
-  const related = await getRelated(
-    { id: article.id, category_id: article.category_id, tags: article.tags },
-    6,
-    [...skip, ...alsoRead.map((a) => a.id)],
-  );
   // Most-read stories (never the one being read) and the newest ones for the sidebar.
   const trendingHere = mostViewed.filter((a) => a.id !== article.id).slice(0, 4);
   const latestSide = latestAll.filter((a) => a.id !== article.id).slice(0, 6);
+  // "संबंधित खबरें" at the end: by tag and by category, never a story shown anywhere else on the page.
+  const related = await getRelated(
+    { id: article.id, category_id: article.category_id, tags: article.tags },
+    6,
+    [...skip, ...[...alsoRead, ...trendingHere, ...latestSide].map((a) => a.id)],
+  );
   const updates = notes.filter((n) => n.kind === "update");
   const corrections = notes.filter((n) => n.kind === "correction");
 

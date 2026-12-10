@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useMemo, useRef, useState } from "react";
-import { slugify } from "@/lib/utils";
+import { tagSlug } from "@/lib/utils";
 import { inputCls } from "./forms";
 
 export type TagOption = { slug: string; name: string };
@@ -38,7 +38,7 @@ export function TagInput({ allTags, defaultValue }: { allTags: TagOption[]; defa
   const byName = useMemo(() => new Map(allTags.map((t) => [norm(t.name), t])), [allTags]);
 
   const query = text.replace(/^#+/, "").trim();
-  const querySlug = slugify(query, 60);
+  const querySlug = tagSlug(query);
   const taken = new Set(selected.map((t) => t.slug));
 
   /** The existing tag this text means exactly (same name or same URL), if any. */

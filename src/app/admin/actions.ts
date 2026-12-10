@@ -13,7 +13,7 @@ import { describeProblems, findDateProblems } from "@/lib/date-check";
 import { createClient } from "@/lib/supabase/server";
 import { ensurePlaceholder } from "@/lib/placeholder";
 import { removeAvif } from "@/lib/avif";
-import { RESERVED_SLUGS, SLUG_RE, TRUST_PAGE_SLUGS, articlePath, categoryPath, slugify } from "@/lib/utils";
+import { RESERVED_SLUGS, SLUG_RE, TRUST_PAGE_SLUGS, articlePath, categoryPath, slugify, tagSlug } from "@/lib/utils";
 
 function refreshSite() {
   updateTag(CONTENT_TAG);
@@ -279,7 +279,7 @@ async function resolveTags(supabase: SupabaseClient, raw: string): Promise<{ slu
   wanted = wanted
     .map((t) => {
       const name = t.name.replace(/^#+/, "").replace(/\s+/g, " ").trim().slice(0, 80);
-      return { name, slug: slugify(t.slug || name, 60) };
+      return { name, slug: tagSlug(t.slug || name) };
     })
     .filter((t) => t.slug && SLUG_RE.test(t.slug))
     .slice(0, MAX_TAGS * 2);
@@ -751,7 +751,7 @@ function tagFields(fd: FormData) {
   const name = str(fd, "name").replace(/^#+/, "").replace(/\s+/g, " ").trim();
   if (!name) return { error: "Enter the tag name (e.g. नरेंद्र मोदी or Supreme Court)." } as const;
   if (name.length > 80) return { error: "Tag name is too long (max 80 characters)." } as const;
-  const slug = slugify(str(fd, "slug") || name, 60);
+  const slug = tagSlug(str(fd, "slug") || name);
   if (!slug || !SLUG_RE.test(slug)) return { error: "Enter a URL slug in English letters (e.g. narendra-modi)." } as const;
   const mode = str(fd, "index_mode");
   return {

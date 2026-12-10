@@ -129,7 +129,11 @@ function TagFields({ tag }: { tag?: Tag }) {
       <div>
         <label className={labelCls} htmlFor={id("slug")}>URL slug</label>
         <input id={id("slug")} name="slug" maxLength={60} pattern="[a-z0-9]+(-[a-z0-9]+)*" defaultValue={tag?.slug} placeholder="narendra-modi" className={`${inputCls} font-mono`} />
-        <p className="mt-1 text-xs text-muted">English letters, numbers and hyphens. {tag ? "" : "Empty = made from the name."}</p>
+        <p className="mt-1 text-xs text-muted">
+          English letters, numbers and hyphens. Names, places and English words use their usual English spelling
+          (<code>supreme-court</code>, <code>tamil-nadu</code>, <code>donald-trump</code>); one topic per tag, not a phrase.{" "}
+          {tag ? "" : "Empty = made from the name."}
+        </p>
       </div>
       <div className="sm:col-span-2">
         <label className={labelCls} htmlFor={id("description")}>Description <span className="font-normal text-muted">(shown on the topic page)</span></label>

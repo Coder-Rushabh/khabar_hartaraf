@@ -22,6 +22,7 @@ import os from "node:os";
 import path from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import sanitizeHtml from "sanitize-html";
+import { slugify, tagSlug } from "../src/lib/slug.ts";
 import { calendarLines, describeDay, describeProblems, findDateProblems, type DateProblem } from "../src/lib/date-check.ts";
 
 // ------------------------------------------------------------------ config
@@ -349,14 +350,8 @@ function clean(html: string) {
   });
 }
 
-function toSlug(s: string, max = 80) {
-  let slug = s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-  if (slug.length > max) slug = slug.slice(0, max).replace(/-[^-]*$/, "");
-  return slug;
-}
-
 async function uniqueSlug(supabase: SupabaseClient, wanted: string) {
-  const base = toSlug(wanted) || `news-${Date.now().toString(36)}`;
+  const base = slugify(wanted) || `news-${Date.now().toString(36)}`;
   // Check all candidates in one round-trip per table instead of probing one by one.
   const candidates = Array.from({ length: 29 }, (_, i) => (i === 0 ? base : `${base}-${i + 1}`));
   const [{ data: a }, { data: c }] = await Promise.all([
@@ -469,7 +464,7 @@ async function processItem(ctx: Ctx, item: Item, categories: Category[]) {
     if (content.replace(/<[^>]+>/g, "").trim().length < 200) throw new Error("The written story was too short");
 
     const categoryId = item.source?.category_id ?? categories.find((c) => c.slug === d.category)?.id ?? null;
-    const tags = Array.from(new Set(d.tags.map((t) => toSlug(t, 40)).filter(Boolean))).slice(0, 15);
+    const tags = Array.from(new Set(d.tags.map((t) => tagSlug(t)).filter(Boolean))).slice(0, 15);
     const notes = [
       d.verified ? "" : "⚠ Core facts were NOT confirmed by two independent sources.",
       check.checked ? "" : "⚠ Originality could not be checked (sources could not be downloaded).",

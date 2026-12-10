@@ -2,82 +2,8 @@ export function cn(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(" ");
 }
 
-// ---------------------------------------------------------------------------
-// URL rules (developer brief): lowercase Roman letters/digits joined by single
-// hyphens, no spaces or symbols. Hindi headlines get a transliterated slug.
-// ---------------------------------------------------------------------------
-
-export const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-
-const VOWELS: Record<string, string> = {
-  "अ": "a", "आ": "a", "इ": "i", "ई": "i", "उ": "u", "ऊ": "u", "ऋ": "ri",
-  "ए": "e", "ऐ": "ai", "ओ": "o", "औ": "au", "ऑ": "o",
-};
-const MATRAS: Record<string, string> = {
-  "ा": "a", "ि": "i", "ी": "i", "ु": "u", "ू": "u", "ृ": "ri",
-  "े": "e", "ै": "ai", "ो": "o", "ौ": "au", "ॉ": "o", "ॅ": "e",
-};
-const CONSONANTS: Record<string, string> = {
-  "क": "k", "ख": "kh", "ग": "g", "घ": "gh", "ङ": "n",
-  "च": "ch", "छ": "chh", "ज": "j", "झ": "jh", "ञ": "n",
-  "ट": "t", "ठ": "th", "ड": "d", "ढ": "dh", "ण": "n",
-  "त": "t", "थ": "th", "द": "d", "ध": "dh", "न": "n",
-  "प": "p", "फ": "ph", "ब": "b", "भ": "bh", "म": "m",
-  "य": "y", "र": "r", "ल": "l", "ळ": "l", "व": "v",
-  "श": "sh", "ष": "sh", "स": "s", "ह": "h",
-};
-// consonant + nukta (़)
-const NUKTA: Record<string, string> = { "क": "q", "ख": "kh", "ग": "g", "ज": "z", "फ": "f", "ड": "r", "ढ": "rh", "य": "y" };
-const VIRAMA = "्";
-const NUKTA_SIGN = "़";
-const isDeva = (ch: string | undefined) => !!ch && /[ऀ-ॿ]/.test(ch);
-
-/** Simple Hindi → Roman transliteration for URL slugs (भारत → bharat, चुनाव → chunav). */
-export function transliterate(input: string) {
-  const s = input.normalize("NFD"); // splits precomposed क़ → क + ़
-  let out = "";
-  for (let i = 0; i < s.length; i++) {
-    const ch = s[i];
-    if (CONSONANTS[ch]) {
-      let base = CONSONANTS[ch];
-      if (s[i + 1] === NUKTA_SIGN) {
-        base = NUKTA[ch] ?? base;
-        i++;
-      }
-      out += base;
-      const next = s[i + 1];
-      if (next && MATRAS[next]) {
-        out += MATRAS[next];
-        i++;
-      } else if (next === VIRAMA) {
-        i++;
-      } else if (isDeva(next) && !"ंँः।॥".includes(next)) {
-        out += "a"; // inherent vowel (dropped at word end: schwa deletion)
-      } else if (next === "ं" || next === "ँ" || next === "ः") {
-        out += "a";
-      }
-    } else if (VOWELS[ch]) out += VOWELS[ch];
-    else if (MATRAS[ch]) out += MATRAS[ch];
-    else if (ch === "ं" || ch === "ँ") out += "n";
-    else if (ch === "ः") out += "h";
-    else if (ch >= "०" && ch <= "९") out += String(ch.charCodeAt(0) - 0x0966);
-    else if (ch === VIRAMA || ch === NUKTA_SIGN) continue;
-    else out += ch;
-  }
-  return out;
-}
-
-/** Lowercase, Roman, hyphen-joined slug. Hindi input is transliterated first. */
-export function slugify(input: string, maxLength = 80) {
-  let slug = transliterate(input.trim())
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  if (slug.length > maxLength) slug = slug.slice(0, maxLength).replace(/-[^-]*$/, "") || slug.slice(0, maxLength);
-  return slug;
-}
+// URL slugs and the tag-slug rule live in ./slug (shared with the News Desk worker).
+export { SLUG_RE, TAG_SLUG_MAX, slugify, tagSlug, transliterate } from "./slug";
 
 /** Segment used for articles that have no category: /news/<slug> */
 export const UNCATEGORIZED = "news";

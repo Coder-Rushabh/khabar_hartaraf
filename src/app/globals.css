@@ -446,3 +446,13 @@ body {
   text-decoration: none;
   display: inline-block;
 }
+
+/* "और पढ़ें" is a link to #article-content: opening it (or a link to a heading
+   inside the hidden part) shows the whole story even without JavaScript. */
+#article-content:target,
+#article-content:has(:target) {
+  max-height: none !important;
+}
+#article-content:target + div {
+  display: none;
+}

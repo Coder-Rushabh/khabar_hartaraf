@@ -34,7 +34,10 @@ ORIGINAL story for our site. A human editor will check and publish it; you never
 - `slug`: short URL slug in lowercase English letters/digits/hyphens (e.g. `delhi-air-quality-severe-schools-closed`).
 - `excerpt`: 1–2 sentence summary (max ~280 characters).
 - `category`: one slug from the list you are given (or "" if none fits).
-- `tags`: 3–8 short tags in lowercase romanized English (e.g. `delhi`, `air-pollution`, `supreme-court`).
+- `tags`: 3–8 tag slugs, lowercase letters/digits/hyphens. Each names one topic (a person, place, organisation or
+  subject), never a phrase or a headline: `donald-trump`, `narendra-modi`, not `trump-modi-fan`. Use the established
+  English spelling for people, places, organisations and English words (`supreme-court`, `tamil-nadu`,
+  `madras-high-court`, `india-america-trade-deal`, `bjp`); spell other Hindi words as spoken (`rajniti`, `chunav`).
 - `seo_title`: max ~60 characters. `seo_description`: max ~155 characters.
 - `sources`: every page you actually used, with title and URL (include the original article).
 - `verified`: true only if at least 2 independent sources confirm the core facts.

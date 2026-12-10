@@ -7,7 +7,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
  * centred "और पढ़ें ▼" button — and expands inline on the same page.
  *
  * The full story is always in the HTML (only clipped visually), so search
- * engines index all of it. Short stories that fit in the preview show in full
+ * engines index all of it. The button is a real link to #article-content:
+ * without JavaScript, CSS (:target in globals.css) shows the whole story. Short stories that fit in the preview show in full
  * with no button. Links to a heading inside the hidden part (TOC, #anchors)
  * open it first.
  */
@@ -18,7 +19,7 @@ const PREVIEW_STYLE = { maxHeight: PREVIEW_PX };
 /** `long`: the server's guess (from the text length) so the first paint is already right. */
 export function ExpandableArticle({ children, long }: { children: React.ReactNode; long: boolean }) {
   const box = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
+  const button = useRef<HTMLAnchorElement>(null);
   const [needed, setNeeded] = useState(long); // corrected by measuring once the page is live
   const [open, setOpen] = useState(false);
 
@@ -57,7 +58,8 @@ export function ExpandableArticle({ children, long }: { children: React.ReactNod
     }
   }
 
-  function toggle() {
+  function toggle(e: React.MouseEvent) {
+    e.preventDefault(); // the href is for crawlers and no-JS readers (CSS :target opens the story)
     const next = !open;
     setOpen(next);
     if (box.current) box.current.dataset.open = String(next);
@@ -122,9 +124,10 @@ export function ExpandableArticle({ children, long }: { children: React.ReactNod
             />
           )}
           <div className="relative flex justify-center">
-            <button
+            <a
               ref={button}
-              type="button"
+              href="#article-content"
+              role="button"
               onClick={toggle}
               aria-expanded={open}
               aria-controls="article-content"
@@ -134,7 +137,7 @@ export function ExpandableArticle({ children, long }: { children: React.ReactNod
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden className={open ? "rotate-180 transition" : "transition"}>
                 <path d="m6 9 6 6 6-6" />
               </svg>
-            </button>
+            </a>
           </div>
         </div>
       )}
