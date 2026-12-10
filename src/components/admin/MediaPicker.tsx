@@ -77,7 +77,7 @@ export function MediaPicker({
             <MediaUploader onDone={choose} defaultAspect={defaultAspect} />
           ) : (
             <>
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by alt text, caption, credit or file name…" className={inputCls} autoFocus />
+              <input aria-label="Search images" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by alt text, caption, credit or file name…" className={inputCls} autoFocus />
               {loading && <p className="mt-4 text-sm text-muted">Searching…</p>}
               {!loading && items.length === 0 && <p className="mt-6 text-center text-sm text-muted">No images found. Upload one in “Upload new”.</p>}
               <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">

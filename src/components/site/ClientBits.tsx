@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { FacebookIcon, MoonIcon, ShareIcon, SunIcon, TelegramIcon, WhatsappIcon, XIcon } from "./icons";
-import { getSupabaseEnv } from "@/lib/supabase/env";
+import { SITE_URL, getSupabaseEnv } from "@/lib/supabase/env";
 
 /** Today's date — rendered on the client so the page shell stays static. */
 export function TodayDate() {
@@ -73,7 +73,8 @@ export function ViewTracker({ articleId }: { articleId: string }) {
  */
 export function ShareBar({ title, path, hashtags = [] }: { title: string; path: string; hashtags?: string[] }) {
   const [copied, setCopied] = useState(false);
-  const url = () => new URL(path, window.location.origin).toString();
+  // Always the main site, whatever address the page was opened on.
+  const url = () => new URL(path, SITE_URL).toString();
   const tagLine = hashtags.map((h) => `#${h}`).join(" ");
   const caption = tagLine ? `${title}
 ${tagLine}` : title;

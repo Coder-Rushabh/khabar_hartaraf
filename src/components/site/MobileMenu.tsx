@@ -57,6 +57,20 @@ export function MobileMenu({ sections }: { sections: MenuSection[] }) {
         setOpen(false);
         btn.current?.focus();
       }
+      // Keep Tab inside the open drawer (it is a modal dialog).
+      if (e.key === "Tab" && panel.current) {
+        const items = panel.current.querySelectorAll<HTMLElement>("a[href],button:not([disabled]),input,select,textarea,[tabindex]:not([tabindex='-1'])");
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (!first) return;
+        if (e.shiftKey && (document.activeElement === first || !panel.current.contains(document.activeElement))) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && (document.activeElement === last || !panel.current.contains(document.activeElement))) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
     document.addEventListener("keydown", onKey);
     document.body.style.overflow = "hidden";

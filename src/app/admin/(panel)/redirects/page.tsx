@@ -41,7 +41,7 @@ export default async function RedirectsPage(props: PageProps<"/admin/redirects">
       </section>
 
       <form className="flex gap-2">
-        <input name="q" defaultValue={q} placeholder="Search addresses…" className={`${inputCls} max-w-sm`} />
+        <input name="q" aria-label="Search redirects" defaultValue={q} placeholder="Search addresses…" className={`${inputCls} max-w-sm`} />
         <button className="min-h-10 rounded-md border border-line bg-surface px-4 font-semibold hover:border-brand">Search</button>
       </form>
 

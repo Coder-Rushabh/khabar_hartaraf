@@ -47,14 +47,14 @@ export default async function ArticlesList(props: PageProps<"/admin/articles">) 
       </div>
 
       <form className="flex flex-wrap gap-2">
-        <input name="q" defaultValue={q} placeholder="Search by headline…" className={`${inputCls} max-w-xs`} />
-        <select name="status" defaultValue={status} className={`${inputCls} w-auto`}>
+        <input name="q" aria-label="Search stories" defaultValue={q} placeholder="Search by headline…" className={`${inputCls} max-w-xs`} />
+        <select name="status" aria-label="Filter by status" defaultValue={status} className={`${inputCls} w-auto`}>
           <option value="">Any status</option>
           {STATUS_OPTIONS.map(([v, l]) => (
             <option key={v} value={v}>{l}</option>
           ))}
         </select>
-        <select name="category" defaultValue={category} className={`${inputCls} w-auto`}>
+        <select name="category" aria-label="Filter by category" defaultValue={category} className={`${inputCls} w-auto`}>
           <option value="">All categories</option>
           {((cats as Pick<Category, "id" | "name" | "parent_id">[] | null) ?? []).map((c) => (
             <option key={c.id} value={c.id}>{c.parent_id ? `— ${c.name}` : c.name}</option>

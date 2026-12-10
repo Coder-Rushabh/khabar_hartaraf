@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { ArticleCard as Card } from "@/lib/types";
-import { articlePath, canOptimize, cn } from "@/lib/utils";
+import { articlePath, canOptimize, cn, readableTextOn } from "@/lib/utils";
 import { DateTime } from "./DateTime";
 
 /**
@@ -74,8 +74,8 @@ export function CategoryTag({ article, className }: { article: Card; className?:
   if (!article.category) return null;
   return (
     <span
-      className={cn("inline-block rounded-sm px-2 py-0.5 text-xs font-bold text-white", className)}
-      style={{ backgroundColor: article.category.color }}
+      className={cn("inline-block rounded-sm px-2 py-0.5 text-xs font-bold", className)}
+      style={{ backgroundColor: article.category.color, color: readableTextOn(article.category.color) }}
     >
       {article.category.name}
     </span>
@@ -225,7 +225,7 @@ export function StackCard({ article }: { article: Card }) {
 export function NumberedItem({ article, n }: { article: Card; n: number }) {
   return (
     <Link href={href(article)} className="group flex gap-3 py-3">
-      <span className="w-7 shrink-0 text-2xl font-extrabold leading-none text-brand/70">{n}</span>
+      <span className="w-7 shrink-0 text-2xl font-extrabold leading-none text-brand">{n}</span>
       <span className="line-clamp-3 font-semibold leading-snug group-hover:text-brand">{article.title}</span>
     </Link>
   );

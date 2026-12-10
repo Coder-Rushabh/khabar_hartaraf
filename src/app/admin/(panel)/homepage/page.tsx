@@ -3,6 +3,7 @@ import { requireEditor } from "@/lib/auth";
 import { SubmitButton, inputCls } from "@/components/admin/forms";
 import { addTopStory, moveHomeSection, moveTopStory, removeTopStory, setLeadStory, toggleHomeSection } from "../../actions";
 import type { BreakingItem, Category } from "@/lib/types";
+import { BREAKING_STORY_MS } from "@/lib/data";
 import { BreakingManager } from "./BreakingManager";
 
 type Row = { id: string; title: string; is_lead: boolean; is_featured: boolean; featured_rank: number | null; published_at: string | null };
@@ -27,7 +28,8 @@ export default async function HomepageControl() {
     supabase.from("news_categories").select("*").is("parent_id", null).order("home_sort"),
     supabase.from("news_site_settings").select("show_breaking").eq("id", 1).maybeSingle(),
     supabase.from("news_breaking_items").select("*").order("sort_order").order("created_at", { ascending: false }),
-    supabase.from("news_articles").select("id,title").in("status", live).eq("is_breaking", true).order("published_at", { ascending: false }).limit(8),
+    supabase.from("news_articles").select("id,title").in("status", live).eq("is_breaking", true)
+      .gte("published_at", new Date(now - BREAKING_STORY_MS).toISOString()).order("published_at", { ascending: false }).limit(8),
   ]);
   const stories = (recent as Row[] | null) ?? [];
   const topStories = (top as Row[] | null) ?? [];

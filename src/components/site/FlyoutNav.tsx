@@ -37,6 +37,10 @@ function aimingAt(panel: HTMLElement | null, t: TPt[]) {
  * over while the pointer is still heading into the open panel (inside the
  * triangle from where it was to the panel's top corners); they switch only once
  * it stops aiming there. Touch screens just follow the link.
+ *
+ * Keyboard: Tab moves along the tabs (each opens its category page); ArrowDown
+ * on a tab opens its panel and focuses the first link; Escape closes it and
+ * returns focus to the tab.
  */
 export function FlyoutNav({ items }: { items: FlyoutItem[] }) {
   const [open, setOpen] = useState<string | null>(null);
@@ -104,6 +108,13 @@ export function FlyoutNav({ items }: { items: FlyoutItem[] }) {
 
   const current = items.find((i) => i.key === open);
 
+  /** Close the panel and put keyboard focus back on its tab (Escape inside the panel). */
+  function closeToTrigger() {
+    const key = openRef.current;
+    setOpen(null);
+    if (key) triggers.current.get(key)?.querySelector("a")?.focus();
+  }
+
   return (
     <>
       {items.map((item) => (
@@ -116,6 +127,8 @@ export function FlyoutNav({ items }: { items: FlyoutItem[] }) {
           className="shrink-0"
           onPointerEnter={(e) => item.children.length > 0 && enter(item.key, e)}
           onPointerLeave={(e) => e.pointerType === "mouse" && leave()}
+          // Tabbing to another tab closes a panel opened from the keyboard.
+          onFocus={() => openRef.current && openRef.current !== item.key && setOpen(null)}
           onKeyDown={(e) => {
             if (e.key === "Escape") setOpen(null);
             if (e.key === "ArrowDown" && item.children.length) {
@@ -148,7 +161,12 @@ export function FlyoutNav({ items }: { items: FlyoutItem[] }) {
             onPointerEnter={() => clearTimeout(closeTimer.current)}
             onPointerLeave={leave}
             onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setOpen(null)}
-            onKeyDown={(e) => e.key === "Escape" && setOpen(null)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                closeToTrigger();
+              }
+            }}
             style={{ left: pos.left, top: pos.top }}
             className="fixed z-40 hidden w-max max-w-[min(520px,calc(100vw-16px))] animate-[toast-in_160ms_ease-out] rounded-b-lg border border-t-0 border-line bg-surface p-2 text-ink shadow-xl lg:block"
           >

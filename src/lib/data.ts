@@ -192,6 +192,9 @@ export async function getLatestPage(page = 1, perPage = 20): Promise<Paged<Artic
 
 type Flag = "is_lead" | "is_featured" | "is_breaking" | "is_special";
 
+/** Stories ticked "Breaking news strip" stay on the strip this long after publishing. */
+export const BREAKING_STORY_MS = 24 * 60 * 60 * 1000;
+
 export async function getFlagged(flag: Flag, limit = 6): Promise<ArticleCard[]> {
   "use cache";
   cacheTag(CONTENT_TAG);
@@ -201,6 +204,8 @@ export async function getFlagged(flag: Flag, limit = 6): Promise<ArticleCard[]> 
   let q = published(db.from("news_articles").select(CARD_FIELDS)).eq(flag, true);
   // Homepage top stories follow the order set in Admin → Homepage.
   if (flag === "is_featured") q = q.order("featured_rank", { ascending: true, nullsFirst: false });
+  // A story is "breaking" only for its first day; the tick needn't be removed by hand.
+  if (flag === "is_breaking") q = q.gte("published_at", new Date(Date.now() - BREAKING_STORY_MS).toISOString());
   const { data } = await q.order("published_at", { ascending: false }).limit(limit);
   return cards(data);
 }
@@ -210,7 +215,7 @@ export type TickerItem = { key: string; text: string; href: string | null };
 /**
  * The homepage breaking-news ticker: headlines from Admin → Homepage (in their
  * order, skipping hidden / expired ones), then stories marked "Breaking news
- * strip". Cached for minutes so expired headlines drop off on their own.
+ * strip" in their first 24 hours. Cached for minutes so expired headlines drop off on their own.
  */
 export async function getBreakingTicker(): Promise<TickerItem[]> {
   "use cache";

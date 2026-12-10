@@ -114,7 +114,7 @@ export function BreakingManager({
       )}
 
       <div className="mt-4 border-t border-line pt-3 text-sm">
-        <p className="font-semibold">Stories marked “Breaking news strip” ({stories.length})</p>
+        <p className="font-semibold">Stories marked “Breaking news strip”, last 24 hours ({stories.length})</p>
         {stories.length === 0 ? (
           <p className="text-muted">None. Tick “Breaking news strip” on a story to add it here.</p>
         ) : (

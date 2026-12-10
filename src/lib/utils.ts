@@ -157,3 +157,18 @@ export function formatCopyright(
     }
   });
 }
+
+/**
+ * Text colour for a label on an editor-chosen background (category colours):
+ * white when it reaches WCAG AA 4.5:1, otherwise near-black.
+ */
+export function readableTextOn(bg: string | null | undefined) {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(bg?.trim() ?? "");
+  if (!m) return "#ffffff";
+  const h = m[1].length === 3 ? [...m[1]].map((c) => c + c).join("") : m[1];
+  const lum = [0, 2, 4]
+    .map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
+    .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  return 1.05 / (lum + 0.05) >= 4.5 ? "#ffffff" : "#111111";
+}

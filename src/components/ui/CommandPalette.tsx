@@ -187,6 +187,7 @@ export function CommandPalette({
           }}
           onKeyDown={onKeyDown}
           placeholder={labels.placeholder}
+          aria-label={labels.placeholder}
           role="combobox"
           aria-expanded
           aria-controls={listId}

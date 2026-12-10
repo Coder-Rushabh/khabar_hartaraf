@@ -204,7 +204,7 @@ export function ArticleForm({
             <div>
               <span className={labelCls}>Social share image</span>
               <div className="flex flex-wrap items-center gap-2">
-                <input name="og_image_url" value={ogImage} onChange={(e) => setOgImage(e.target.value)} className={`${inputCls} flex-1 text-xs`} placeholder="Empty = main image" />
+                <input name="og_image_url" aria-label="Social share image URL" value={ogImage} onChange={(e) => setOgImage(e.target.value)} className={`${inputCls} flex-1 text-xs`} placeholder="Empty = main image" />
                 <button type="button" onClick={() => setPicker("og")} className="min-h-10 rounded-md border border-line px-3 text-sm font-semibold hover:border-brand">Choose…</button>
               </div>
               <p className={hint}>Shown on WhatsApp, Facebook and X. Best at 1200×630 or larger.</p>
@@ -313,7 +313,7 @@ export function ArticleForm({
               [
                 ["is_lead", "Lead story (the one big story at the top)", article?.is_lead],
                 ["is_featured", "Top story (secondary stories under the lead)", article?.is_featured],
-                ["is_breaking", "Breaking news strip", article?.is_breaking],
+                ["is_breaking", "Breaking news strip (first 24 hours)", article?.is_breaking],
                 ["is_special", "Special section", article?.is_special],
                 ["is_pinned", "Pin to the top of its category page", article?.is_pinned],
               ] as const
@@ -355,9 +355,9 @@ export function ArticleForm({
               <button type="button" onClick={() => setCover("")} className="min-h-10 rounded-md border border-line px-3 text-sm hover:border-brand">Remove</button>
             )}
           </div>
-          <input name="cover_image_url" value={cover} onChange={(e) => setCover(e.target.value)} className={`${inputCls} text-xs`} placeholder="…or paste an image URL" />
-          <input name="image_caption" lang="hi" onKeyDown={hindiFieldKeyDown} value={caption} onChange={(e) => setCaption(e.target.value)} className={`${inputCls} text-sm`} placeholder="Caption (Hindi) — also used as alt text" />
-          <input name="image_credit" value={credit} onChange={(e) => setCredit(e.target.value)} className={`${inputCls} text-sm`} placeholder="Photo credit, e.g. PTI" />
+          <input name="cover_image_url" aria-label="Main image URL" value={cover} onChange={(e) => setCover(e.target.value)} className={`${inputCls} text-xs`} placeholder="…or paste an image URL" />
+          <input name="image_caption" aria-label="Image caption" lang="hi" onKeyDown={hindiFieldKeyDown} value={caption} onChange={(e) => setCaption(e.target.value)} className={`${inputCls} text-sm`} placeholder="Caption (Hindi) — also used as alt text" />
+          <input name="image_credit" aria-label="Photo credit" value={credit} onChange={(e) => setCredit(e.target.value)} className={`${inputCls} text-sm`} placeholder="Photo credit, e.g. PTI" />
           <p className={hint}>Use at least 1200px wide so Google Discover can show it large.</p>
         </div>
       </aside>

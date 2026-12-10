@@ -35,6 +35,8 @@ const nextConfig: NextConfig = {
     // Later entries override earlier ones for the same header key.
     return [
       { source: "/:path*", headers: securityHeaders },
+      // API answers are for apps and agents, never search results (any host).
+      { source: "/api/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
       // /admin's own headers (strict CSP, DENY framing, noindex, no-store) are set
       // in src/proxy.ts, only for visitors past the hidden-admin gate.
     ];

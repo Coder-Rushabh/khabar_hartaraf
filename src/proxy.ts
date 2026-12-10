@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { AUTH_COOKIE_OPTIONS, capCookie, getSupabaseEnv } from "@/lib/supabase/env";
+import { AUTH_COOKIE_OPTIONS, SITE_URL, capCookie, getSupabaseEnv } from "@/lib/supabase/env";
 import { GATE_COOKIE, GATE_COOKIE_OPTIONS, entryKey, gateOpen, gateToken, isEntryPath } from "@/lib/admin-gate";
 
 const isProd = process.env.NODE_ENV === "production";
@@ -99,6 +99,23 @@ export async function proxy(request: NextRequest) {
 
   const { pathname } = request.nextUrl;
 
+  // One public address. Any other host (bare domain, a separate API address, the
+  // host's preview URL) serves only the API, never indexed; everything else 301s
+  // to the same path on the main site. Canonicals, sitemaps, feeds and share links
+  // always use SITE_URL, so they stay on the main site too.
+  const other = otherHost(request);
+  if (other) {
+    if (pathname.startsWith("/api/") || pathname.startsWith("/.well-known/")) {
+      const res = NextResponse.next();
+      res.headers.set("X-Robots-Tag", "noindex, nofollow");
+      return res;
+    }
+    const to = new URL(`${pathname}${request.nextUrl.search}`, SITE_URL);
+    return NextResponse.redirect(to, 301);
+  }
+  // API routes and files (images, feeds, robots.txt…) on the main site: nothing else to do.
+  if (pathname.startsWith("/api/") || /\.[a-zA-Z0-9]+$/.test(pathname)) return NextResponse.next();
+
   // Hidden admin: the secret entry address opens the gate, then the login page.
   if (isEntryPath(pathname)) {
     const url = request.nextUrl.clone();
@@ -171,6 +188,21 @@ export async function proxy(request: NextRequest) {
   return forAdmin(response);
 }
 
+const MAIN_HOST = new URL(SITE_URL).host.toLowerCase();
+
+/**
+ * In production, the public host of a request that is not the main site
+ * (null on the main site, in development and for local/loopback requests).
+ */
+function otherHost(request: NextRequest) {
+  if (process.env.NODE_ENV !== "production") return null;
+  const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "").split(",")[0].trim().toLowerCase();
+  if (!host || host === MAIN_HOST || /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host)) return null;
+  // An internal address from the hosting proxy (an IP, a bare name) is not a public host: never redirect it.
+  if (/^[\d.]+(:\d+)?$/.test(host) || /^\[/.test(host) || !host.includes(".")) return null;
+  return host;
+}
+
 /**
  * Listing pagination. Public URLs are `/latest?page=3`, `/politics?page=2`,
  * `/india/uttar-pradesh?page=2`, `/topic/x?page=2`, `/author/x?page=2`.
@@ -220,6 +252,6 @@ function decodeURIComponentSafe(s: string) {
 }
 
 export const config = {
-  // Everything except Next internals, API routes and files with an extension (images, xml, ico…)
-  matcher: ["/((?!_next/|api/|.*\\.[a-zA-Z0-9]+$).*)"],
+  // Everything except Next internals. API routes and files only get the host check above.
+  matcher: ["/((?!_next/).*)"],
 };

@@ -57,7 +57,7 @@ export default async function TagsPage(props: PageProps<"/admin/tags">) {
           </details>
 
           <form className="flex gap-2">
-            <input name="q" defaultValue={q} placeholder="Search tags…" className={`${inputCls} max-w-sm`} />
+            <input name="q" aria-label="Search tags" defaultValue={q} placeholder="Search tags…" className={`${inputCls} max-w-sm`} />
             <button className="min-h-10 rounded-md border border-line bg-surface px-4 font-semibold hover:border-brand">Search</button>
           </form>
 

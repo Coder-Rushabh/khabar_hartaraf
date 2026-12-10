@@ -21,7 +21,7 @@ export default async function TrendingPage() {
         <ol className="space-y-4">
           {items.map((a, i) => (
             <li key={a.id} className="flex items-start gap-4 border-b border-line pb-4 last:border-0">
-              <span className="w-8 shrink-0 text-3xl font-extrabold leading-none text-brand/70">{i + 1}</span>
+              <span className="w-8 shrink-0 text-3xl font-extrabold leading-none text-brand">{i + 1}</span>
               <div className="min-w-0 flex-1">
                 <ListCard article={a} />
               </div>

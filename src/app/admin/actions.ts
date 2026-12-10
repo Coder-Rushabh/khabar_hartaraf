@@ -247,7 +247,7 @@ export async function saveArticle(_: FormState, fd: FormData): Promise<FormState
   const label: Record<Status, string> = {
     draft: "Draft saved ✓",
     review: "Submitted for review ✓",
-    scheduled: `Scheduled ✓ — goes live ${new Date(published_at!).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" })} IST`,
+    scheduled: `Scheduled ✓ — goes live ${new Date(published_at!).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" })} IST (lists and the homepage pick it up within about 15 minutes)`,
     published: "Story published / updated ✓",
     unpublished: "Story unpublished — it is no longer visible on the site ✓",
   };
